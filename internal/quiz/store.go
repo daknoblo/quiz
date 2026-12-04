@@ -43,6 +43,7 @@ CREATE INDEX IF NOT EXISTS person_quiz ON person(quiz_id);
 CREATE INDEX IF NOT EXISTS image_quiz ON image(quiz_id);
 CREATE INDEX IF NOT EXISTS participant_quiz ON participant(quiz_id);
 CREATE INDEX IF NOT EXISTS round_quiz ON round(quiz_id);
+CREATE UNIQUE INDEX IF NOT EXISTS round_media ON round(media);
 `
 
 func OpenStore(dir string) (*Store, error) {

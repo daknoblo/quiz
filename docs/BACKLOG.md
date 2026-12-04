@@ -75,7 +75,7 @@ Tempo entscheidet erst bei gleicher Trefferzahl.
 - [ ] **Cloudflare**: SSE-Pfad nicht cachen (`Cache-Control: no-store`), Bild-URLs
       `private, no-store`; Upload-Limit 100 MB pro Request (Free-Plan) reicht.
 - [ ] **Einwilligung** der Kolleg:innen für die Fotos (Hinweis in README; Bilder nur im Quiz-Kontext).
-- [ ] **EXIF entfernen** beim Upload (GPS, Kamera, Datum) und Bilder auf max. ~2000 px verkleinern.
+- [x] **EXIF entfernen** beim Upload (GPS, Kamera, Datum) und Bilder auf max. ~2000 px verkleinern.
 
 ## Backlog
 
@@ -98,30 +98,30 @@ Priorität: **MVP** = erste spielbare Version für das Team-Event; **Später** =
 - [ ] **Q-11** Quiz anlegen, umbenennen, öffnen/schließen (Sichtbarkeit auf der Startseite), löschen (löscht alle Daten inkl. Dateien, mit Bestätigung).
 - [ ] **Q-12** Personenverwaltung je Quiz: anlegen, umbenennen, löschen; Import als Liste (eine Person pro Zeile).
 - [ ] **Q-13** Bilder hochladen (JPEG/PNG/WebP), richtige Person zuordnen, optionaler Begleittext, Reihenfolge per Drag & Drop.
-- [ ] **Q-14** Upload-Verarbeitung: Typprüfung, Größenlimit, EXIF entfernen, verkleinern, Vorschaubild.
+- [x] **Q-14** Upload-Verarbeitung: Typprüfung, Größenlimit, EXIF entfernen, verkleinern, Vorschaubild.
 
 ### Epic 2 – Sticker-Editor (MVP)
 
 - [ ] **Q-20** Editor im Admin: Emoji/Smiley aus Palette auf Bild ziehen, verschieben, skalieren, löschen (Maus + Touch).
-- [ ] **Q-21** Overlays speichern (relative Koordinaten 0–1, damit unabhängig von der Anzeigegröße).
-- [ ] **Q-22** Serverseitiges Rendern des Spielbilds (Original + Sticker) und Cache-Invalidierung bei Änderung.
-- [ ] **Q-23** Teilnehmende erhalten nur das gerenderte Bild; Original nur für Admin.
+- [x] **Q-21** Overlays speichern (relative Koordinaten 0–1, damit unabhängig von der Anzeigegröße).
+- [x] **Q-22** Serverseitiges Rendern des Spielbilds (Original + Sticker) und Cache-Invalidierung bei Änderung.
+- [x] **Q-23** Teilnehmende erhalten nur das gerenderte Bild; Original nur für Admin.
 
 ### Epic 3 – Spielablauf (MVP)
 
 - [ ] **Q-30** Startseite: nur geöffnete Quiz → Namen eingeben → Lobby („Warte auf Start“, Liste der Mitspielenden). Beitritt auch während des Spiels (Einstieg in die aktuelle Runde).
-- [ ] **Q-31** Teilnehmer-Token im Cookie; Wiedereinstieg nach Reload in den aktuellen Zustand.
+- [x] **Q-31** Teilnehmer-Token im Cookie; Wiedereinstieg nach Reload in den aktuellen Zustand.
 - [ ] **Q-32** Moderationsansicht: Start, nächste Runde, Auflösen, Skip, Stopp; Anzeige „x von y haben getippt“.
 - [ ] **Q-33** Rundenansicht Teilnehmende: Bild + Begleittext, Namensliste mit Suche, Tipp bis zur Auflösung änderbar, 60-s-Info-Countdown oben rechts, „x von y haben getippt“. Keine Steuerelemente für den Ablauf.
-- [ ] **Q-34** Live-Synchronisation per SSE: Zustandswechsel, Tipp-Zähler, Countdown-Start (Serverzeit), Heartbeat.
-- [ ] **Q-35** Antwortzeit serverseitig messen (Rundenstart → Eingang des letzten Tipps), nicht vom Client. Tipps nach Auflösung werden abgewiesen.
+- [x] **Q-34** Live-Synchronisation per SSE: Zustandswechsel, Tipp-Zähler, Countdown-Start (Serverzeit), Heartbeat.
+- [x] **Q-35** Antwortzeit serverseitig messen (Rundenstart → Eingang des letzten Tipps), nicht vom Client. Tipps nach Auflösung werden abgewiesen.
 - [ ] **Q-36** Auflösung: Bild, richtiger Name, Begleittext, eigene Antwort richtig/falsch, Zwischenstand (Top 10 + eigener Platz).
 - [ ] **Q-37** Endauswertung: Rangliste (Punkte, Treffer, Zeit), Siegerehrung Top 3.
 
 ### Epic 4 – API (MVP)
 
-- [ ] **Q-40** REST-API `/api/v1` mit `Authorization: Bearer <QUIZ_API_TOKEN>`, JSON, Token-Vergleich in konstanter Zeit.
-- [ ] **Q-41** Endpunkte: Quiz (CRUD), Personen (CRUD, Bulk), Bilder (Upload multipart, Metadaten, Reihenfolge, Löschen), Sticker (CRUD), Spielsteuerung (start/next/reveal/skip/stop), Ergebnisse (lesen).
+- [x] **Q-40** REST-API `/api/v1` mit `Authorization: Bearer <QUIZ_API_TOKEN>`, JSON, Token-Vergleich in konstanter Zeit.
+- [x] **Q-41** Endpunkte: Quiz (CRUD), Personen (CRUD, Bulk), Bilder (Upload multipart, Metadaten, Reihenfolge, Löschen), Sticker (CRUD), Spielsteuerung (start/next/reveal/skip/stop), Ergebnisse (lesen).
 - [ ] **Q-42** OpenAPI-Beschreibung im Repo + Beispiele mit `curl`.
 - [ ] **Q-43** Kleines CLI (`cmd/quizctl`): Ordner mit Bildern + `quiz.yaml` (Datei → Person, Text) in einem Schritt hochladen.
 
@@ -141,23 +141,23 @@ Annahme: Teilnehmende nutzen DevTools, lesen Netzwerkverkehr mit, raten URLs und
 schreiben eigene Requests. Die Lösung ist erst nach der Auflösung öffentlich.
 
 **Lösung verlässt den Server nicht zu früh**
-- [ ] **Q-70** Runden-Daten an Teilnehmende enthalten **keine** Lösung: keine Person-ID, kein Name, kein Hinweis im HTML, in SSE-Events, Attributen, Kommentaren oder JS-Variablen. Die Lösung wird erst mit dem Auflösungs-Event gesendet.
-- [ ] **Q-71** Antwort auf einen Tipp sagt **nicht**, ob er richtig ist (sonst könnte man durch Ändern alle Namen durchprobieren). Nur „gespeichert“.
-- [ ] **Q-72** „x von y haben getippt“ zeigt nur die Anzahl, **keine Verteilung** auf Namen vor der Auflösung.
-- [ ] **Q-73** Namensliste immer alphabetisch und für alle Runden identisch (keine Reihenfolge-Hinweise).
+- [x] **Q-70** Runden-Daten an Teilnehmende enthalten **keine** Lösung: keine Person-ID, kein Name, kein Hinweis im HTML, in SSE-Events, Attributen, Kommentaren oder JS-Variablen. Die Lösung wird erst mit dem Auflösungs-Event gesendet.
+- [x] **Q-71** Antwort auf einen Tipp sagt **nicht**, ob er richtig ist (sonst könnte man durch Ändern alle Namen durchprobieren). Nur „gespeichert“.
+- [x] **Q-72** „x von y haben getippt“ zeigt nur die Anzahl, **keine Verteilung** auf Namen vor der Auflösung.
+- [x] **Q-73** Namensliste immer alphabetisch und für alle Runden identisch (keine Reihenfolge-Hinweise).
 
 **Bilder geben nichts preis**
-- [ ] **Q-74** Spielbild wird serverseitig **neu kodiert**: Sticker fest eingerechnet und deckend (kein Alpha), keine Ebenen, **alle Metadaten entfernt** (EXIF, XMP, ICC-Kommentare, **eingebettete EXIF-Vorschaubilder** – die enthalten sonst das unbearbeitete Original).
-- [ ] **Q-75** Originalbilder liegen außerhalb der ausgelieferten Pfade und sind nur mit Admin-Session abrufbar.
-- [ ] **Q-76** Bild-URLs sind zufällig und kurzlebig (z. B. signiertes Token pro Runde), **keine** fortlaufenden IDs, keine Original-Dateinamen, kein Inhalts-Hash. Ein Bild ist nur abrufbar, solange seine Runde läuft oder aufgelöst ist – **kein Vorabruf künftiger Bilder** durch URL-Raten.
-- [ ] **Q-77** Hochgeladene Dateinamen werden verworfen (sie heißen oft wie die Person).
+- [x] **Q-74** Spielbild wird serverseitig **neu kodiert**: Sticker fest eingerechnet und deckend (kein Alpha), keine Ebenen, **alle Metadaten entfernt** (EXIF, XMP, ICC-Kommentare, **eingebettete EXIF-Vorschaubilder** – die enthalten sonst das unbearbeitete Original).
+- [x] **Q-75** Originalbilder liegen außerhalb der ausgelieferten Pfade und sind nur mit Admin-Session abrufbar.
+- [x] **Q-76** Bild-URLs sind zufällig und kurzlebig (z. B. signiertes Token pro Runde), **keine** fortlaufenden IDs, keine Original-Dateinamen, kein Inhalts-Hash. Ein Bild ist nur abrufbar, solange seine Runde läuft oder aufgelöst ist – **kein Vorabruf künftiger Bilder** durch URL-Raten.
+- [x] **Q-77** Hochgeladene Dateinamen werden verworfen (sie heißen oft wie die Person).
 - [ ] **Q-78** Warnung im Admin, wenn der Begleittext den Namen (oder Vornamen) der Lösung enthält.
 
 **Spielablauf ist manipulationssicher**
-- [ ] **Q-79** Zustandsautomat nur auf dem Server; Teilnehmer-Endpunkte können nur beitreten und tippen. Steuer-Endpunkte nur mit Admin-Session oder API-Token.
-- [ ] **Q-80** Teilnehmer-Token: zufällig (≥128 Bit), HttpOnly, Secure (hinter Cloudflare), SameSite=Lax; an genau einen Namen gebunden. Ein vergebener Name kann nicht von einem anderen Browser übernommen werden (Admin kann Teilnehmer zurücksetzen/entfernen).
-- [ ] **Q-81** Tipps nur für die eigene ID, nur für die aktuelle Runde, nur vor Auflösung; Zeit ausschließlich serverseitig. Client-Zeitstempel werden ignoriert.
-- [ ] **Q-82** Rate-Limits: Beitritt, Tipps, Admin-Login (mit Sperre nach Fehlversuchen). Max. Teilnehmer je Quiz begrenzt; Namen auf Länge/Zeichen geprüft.
+- [x] **Q-79** Zustandsautomat nur auf dem Server; Teilnehmer-Endpunkte können nur beitreten und tippen. Steuer-Endpunkte nur mit Admin-Session oder API-Token.
+- [x] **Q-80** Teilnehmer-Token: zufällig (≥128 Bit), HttpOnly, Secure (hinter Cloudflare), SameSite=Lax; an genau einen Namen gebunden. Ein vergebener Name kann nicht von einem anderen Browser übernommen werden (Admin kann Teilnehmer zurücksetzen/entfernen).
+- [x] **Q-81** Tipps nur für die eigene ID, nur für die aktuelle Runde, nur vor Auflösung; Zeit ausschließlich serverseitig. Client-Zeitstempel werden ignoriert.
+- [x] **Q-82** Rate-Limits: Beitritt, Tipps, Admin-Login (mit Sperre nach Fehlversuchen). Max. Teilnehmer je Quiz begrenzt; Namen auf Länge/Zeichen geprüft.
 - [ ] **Q-83** Eingaben überall escapen (templ), strikte CSP ohne Inline-Skripte, keine externen Ressourcen, CSRF-Schutz für alle zustandsändernden Admin-Requests.
 
 **Nachweis**

@@ -1,0 +1,378 @@
+package quiz
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"sort"
+	"time"
+
+	"golang.org/x/text/collate"
+	"golang.org/x/text/language"
+)
+
+type Choice struct {
+	Key  string `json:"key"`
+	Name string `json:"name"`
+}
+
+type Reveal struct {
+	Name    string `json:"name"`
+	Correct bool   `json:"correct"`
+}
+
+// PublicState is a whitelist, never a marshaled Quiz/Photo/Round. In particular
+// the roster keys are independent of internal person IDs and carry no solution marker.
+type PublicState struct {
+	QuizID     string     `json:"quiz_id"`
+	Title      string     `json:"title"`
+	Phase      string     `json:"phase"`
+	ServerTime int64      `json:"server_time"`
+	RoundID    string     `json:"round_id,omitempty"`
+	RoundNo    int        `json:"round_no"`
+	RoundCount int        `json:"round_count"`
+	StartedAt  int64      `json:"started_at,omitempty"`
+	ImageURL   string     `json:"image_url,omitempty"`
+	Text       string     `json:"text,omitempty"`
+	Options    []Choice   `json:"options"`
+	Players    []string   `json:"players"`
+	Guessed    int        `json:"guessed"`
+	Total      int        `json:"total"`
+	OwnChoice  string     `json:"own_choice,omitempty"`
+	OwnID      string     `json:"own_id,omitempty"`
+	Reveal     *Reveal    `json:"reveal,omitempty"`
+	Standings  []Standing `json:"standings"`
+}
+
+func playerCookie(qid string) string { return "quiz_player_" + qid }
+
+func (q *Quiz) player(r *http.Request) *Participant {
+	token := cookieValue(r, playerCookie(q.ID))
+	if token == "" {
+		return nil
+	}
+	hash := tokenHash(token)
+	for i := range q.Participants {
+		if equalSecret(q.Participants[i].TokenHash, hash) {
+			return &q.Participants[i]
+		}
+	}
+	return nil
+}
+
+func project(q *Quiz, player *Participant, now time.Time) PublicState {
+	v := PublicState{QuizID: q.ID, Title: q.Title, Phase: q.Phase, ServerTime: now.UnixMilli(),
+		RoundNo: len(q.Rounds), RoundCount: len(q.Images), Options: []Choice{}, Players: []string{},
+		Total: len(q.Participants), Standings: []Standing{}}
+	for _, p := range q.Persons {
+		v.Options = append(v.Options, Choice{Key: p.Choice, Name: p.Name})
+	}
+	collator := collate.New(language.German, collate.IgnoreCase)
+	sort.Slice(v.Options, func(i, j int) bool {
+		return collator.CompareString(v.Options[i].Name, v.Options[j].Name) < 0
+	})
+	for _, p := range q.Participants {
+		v.Players = append(v.Players, p.Name)
+	}
+	if player != nil {
+		v.OwnID = player.ID
+	}
+	r := q.round()
+	if r != nil {
+		v.RoundID, v.StartedAt, v.Guessed = r.ID, r.Started, len(r.Answers)
+		p := q.photo(r.ImageID)
+		if p != nil && (r.Status == "question" || r.Status == "revealed") && q.Phase != "finished" {
+			v.ImageURL, v.Text = "/media/"+r.Media, p.Text
+		}
+		for _, a := range r.Answers {
+			if player != nil && a.PlayerID == player.ID {
+				if person := q.person(a.PersonID); person != nil {
+					v.OwnChoice = person.Choice
+				}
+			}
+		}
+		if r.Status == "revealed" && p != nil {
+			if solution := q.person(p.PersonID); solution != nil {
+				v.Reveal = &Reveal{Name: solution.Name, Correct: v.OwnChoice == solution.Choice}
+			}
+		}
+	}
+	if q.Phase == "revealed" || q.Phase == "skipped" || q.Phase == "finished" {
+		for _, row := range q.standings() {
+			if row.Rank <= 10 || (player != nil && row.ID == player.ID) || q.Phase == "finished" {
+				v.Standings = append(v.Standings, row)
+			}
+		}
+	}
+	return v
+}
+
+func (s *Server) publicList(w http.ResponseWriter, _ *http.Request) error {
+	list, err := s.store.List()
+	if err != nil {
+		return err
+	}
+	visible := []struct {
+		ID    string `json:"id"`
+		Title string `json:"title"`
+	}{}
+	for _, q := range list {
+		if q.Open {
+			visible = append(visible, struct {
+				ID    string `json:"id"`
+				Title string `json:"title"`
+			}{q.ID, q.Title})
+		}
+	}
+	s.json(w, 200, visible)
+	return nil
+}
+
+func (s *Server) join(w http.ResponseWriter, r *http.Request) error {
+	if !s.sameOrigin(r) {
+		return problem(403, "Ungültiger Ursprung / invalid origin")
+	}
+	if !s.allow("join:"+remoteIP(r), 60, 10*time.Minute) {
+		w.Header().Set("Retry-After", "600")
+		return problem(429, "Zu viele Beitrittsversuche / too many join attempts")
+	}
+	q, err := s.store.Get(r.PathValue("quiz"))
+	if err != nil {
+		return err
+	}
+	if player := q.player(r); player != nil {
+		s.json(w, 200, map[string]bool{"saved": true})
+		return nil
+	}
+	if !q.Open || q.Phase == "finished" {
+		return problem(403, "Quiz geschlossen / quiz closed")
+	}
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := decode(r, &body); err != nil {
+		return err
+	}
+	if !validName(body.Name, 40) {
+		return problem(400, "Name: 1–40 Buchstaben/Ziffern, Leerzeichen oder .'-_() / invalid name")
+	}
+	for _, p := range q.Participants {
+		if nameKey(p.Name) == nameKey(body.Name) {
+			return problem(409, "Name bereits vergeben; ursprünglichen Browser verwenden / name already taken")
+		}
+	}
+	if len(q.Participants) >= MaxPlayers {
+		return problem(409, "Quiz ist voll (30) / quiz is full (30)")
+	}
+	token := newID()
+	q.Participants = append(q.Participants, Participant{ID: newID(), Name: body.Name, TokenHash: tokenHash(token)})
+	if err := s.store.Save(q); err != nil {
+		return err
+	}
+	s.cookie(w, playerCookie(q.ID), token, 30*24*3600, false)
+	s.notify(q.ID)
+	s.json(w, 200, map[string]bool{"saved": true})
+	return nil
+}
+
+func (s *Server) state(qid string, r *http.Request) (*PublicState, error) {
+	q, err := s.store.Get(qid)
+	if err != nil {
+		return nil, err
+	}
+	player := q.player(r)
+	_, admin := s.adminSession(r)
+	if player == nil && !admin {
+		return nil, problem(401, "Bitte beitreten / please join")
+	}
+	v := project(q, player, time.Now())
+	return &v, nil
+}
+
+func (s *Server) publicState(w http.ResponseWriter, r *http.Request) error {
+	v, err := s.state(r.PathValue("quiz"), r)
+	if err == nil {
+		s.json(w, 200, v)
+	}
+	return err
+}
+
+func (s *Server) answer(w http.ResponseWriter, r *http.Request) error {
+	if !s.sameOrigin(r) {
+		return problem(403, "Ungültiger Ursprung / invalid origin")
+	}
+	q, err := s.store.Get(r.PathValue("quiz"))
+	if err != nil {
+		return err
+	}
+	player := q.player(r)
+	if player == nil {
+		return problem(401, "Bitte beitreten / please join")
+	}
+	if !s.allow("answer:"+player.ID, 10, time.Second) {
+		w.Header().Set("Retry-After", "1")
+		return problem(429, "Zu viele Tipps / too many guesses")
+	}
+	var body struct {
+		RoundID   string          `json:"round_id"`
+		Choice    string          `json:"choice"`
+		Timestamp json.RawMessage `json:"timestamp,omitempty"`
+	}
+	if err := decode(r, &body); err != nil {
+		return err
+	}
+	round := q.round()
+	if q.Phase != "question" || round == nil || round.Status != "question" || round.ID != body.RoundID {
+		return problem(409, "Runde nicht aktiv / round is not active")
+	}
+	personID := ""
+	for _, p := range q.Persons {
+		if p.Choice == body.Choice {
+			personID = p.ID
+		}
+	}
+	if personID == "" {
+		return problem(400, "Ungültige Auswahl / invalid choice")
+	}
+	a := Answer{PlayerID: player.ID, PersonID: personID, Elapsed: max(0, time.Now().UnixMilli()-round.Started)}
+	replaced := false
+	for i := range round.Answers {
+		if round.Answers[i].PlayerID == player.ID {
+			round.Answers[i], replaced = a, true
+		}
+	}
+	if !replaced {
+		round.Answers = append(round.Answers, a)
+	}
+	if err := s.store.Save(q); err != nil {
+		return err
+	}
+	s.notify(q.ID)
+	// Deliberately byte-identical for correct, incorrect and changed guesses.
+	s.json(w, 200, map[string]bool{"saved": true})
+	return nil
+}
+
+func (s *Server) media(w http.ResponseWriter, r *http.Request) error {
+	var qid string
+	if err := s.store.db.QueryRow("SELECT quiz_id FROM round WHERE media=?", r.PathValue("cap")).Scan(&qid); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return problem(404, "Bild nicht gefunden / image not found")
+		}
+		return err
+	}
+	q, err := s.store.Get(qid)
+	if err != nil {
+		return err
+	}
+	round := q.round()
+	_, admin := s.adminSession(r)
+	if round == nil || round.Media != r.PathValue("cap") ||
+		(round.Status != "question" && round.Status != "revealed") || (q.player(r) == nil && !admin) {
+		return problem(404, "Bild nicht gefunden / image not found")
+	}
+	p := q.photo(round.ImageID)
+	if p == nil {
+		return problem(404, "Bild nicht gefunden / image not found")
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Content-Disposition", `inline; filename="image.png"`)
+	http.ServeFile(w, r, filepath.Join(s.imageDir(q.ID), p.Rendered))
+	return nil
+}
+
+func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	qid := r.PathValue("quiz")
+	ch := make(chan struct{}, 1)
+	s.mu.Lock()
+	_, err := s.state(qid, r)
+	key := tokenHash(cookieValue(r, playerCookie(qid)))
+	limit := 2
+	if _, admin := s.adminSession(r); admin {
+		key, limit = tokenHash(cookieValue(r, "quiz_admin")), 8
+	}
+	if err == nil && (s.streams[key] >= limit || len(s.watchers[qid]) >= 96) {
+		err = problem(429, "Zu viele Live-Verbindungen / too many live connections")
+	}
+	if err != nil {
+		s.mu.Unlock()
+		s.fail(w, err)
+		return
+	}
+	s.streams[key]++
+	if s.watchers[qid] == nil {
+		s.watchers[qid] = map[chan struct{}]struct{}{}
+	}
+	s.watchers[qid][ch] = struct{}{}
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.watchers[qid], ch)
+		if len(s.watchers[qid]) == 0 {
+			delete(s.watchers, qid)
+		}
+		s.streams[key]--
+		if s.streams[key] == 0 {
+			delete(s.streams, key)
+		}
+		s.mu.Unlock()
+	}()
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("X-Accel-Buffering", "no")
+	control := http.NewResponseController(w)
+	write := func(event, data string) error {
+		if err := control.SetWriteDeadline(time.Now().Add(5 * time.Second)); err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintf(w, "%s%s\n\n", event, data); err != nil {
+			return err
+		}
+		return control.Flush()
+	}
+	send := func() error {
+		s.mu.Lock()
+		v, err := s.state(qid, r)
+		s.mu.Unlock()
+		if err != nil {
+			_ = write("event: revoked\ndata: ", "{}")
+			return err
+		}
+		data, err := json.Marshal(v)
+		if err != nil {
+			return err
+		}
+		return write("event: state\ndata: ", string(data))
+	}
+	if err := send(); err != nil {
+		s.log.Debug("SSE initial state ended", "error", err)
+		return
+	}
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ch:
+			if err := send(); err != nil {
+				s.log.Debug("SSE ended", "error", err)
+				return
+			}
+		case <-ticker.C:
+			// Recheck authorization on heartbeat, including removed participants.
+			s.mu.Lock()
+			_, err := s.state(qid, r)
+			s.mu.Unlock()
+			if err != nil {
+				_ = write("event: revoked\ndata: ", "{}")
+				return
+			}
+			if err := write(": heartbeat ", time.Now().UTC().Format(time.RFC3339)); err != nil {
+				return
+			}
+		}
+	}
+}
