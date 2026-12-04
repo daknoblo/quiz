@@ -42,10 +42,12 @@ dem eigenen VPS hinter Cloudflare.
 
 - Richtig: **1000 Punkte** + **Zeitbonus 0–500** (linear, 500 bei 0 s, 0 ab 60 s; Zeit des letzten Tipps).
 - Falsch oder kein Tipp: 0 Punkte.
-- Rangfolge: Punkte; bei Gleichstand mehr Treffer, dann geringere Gesamtzeit der Treffer.
+- Rangfolge (Owner-Klarstellung bei Umsetzung): zuerst mehr Treffer, dann mehr
+  Gesamtpunkte, dann geringere Gesamtzeit der Treffer.
 
-Damit gewinnt immer, wer mehr richtig hat (ein Treffer mehr ist mehr wert als jeder
-Zeitbonus), Tempo entscheidet erst unter Gleichen.
+Damit gewinnt immer, wer mehr richtig hat. Die Trefferzahl wird separat zuerst
+verglichen: Die Formel allein garantiert dies über mehrere Runden nicht.
+Tempo entscheidet erst bei gleicher Trefferzahl.
 
 ## Technik (wie in enhancer / waim / ai-ui / forecast-tool)
 
@@ -81,13 +83,13 @@ Priorität: **MVP** = erste spielbare Version für das Team-Event; **Später** =
 
 ### Epic 0 – Projektgrundlage (MVP)
 
-- [ ] **Q-01** Go-Modul, Projektstruktur (`cmd/quiz`, `internal/...`), Makefile, `.gitignore`, LICENSE-Entscheidung.
-- [ ] **Q-02** Konfiguration aus ENV mit Validierung, strukturierte Logs, `/healthz`.
-- [ ] **Q-03** SQLite-Schema + Migrationen: Quiz, Person, Bild, Sticker, Teilnehmer, Runde, Antwort.
-- [ ] **Q-04** Dockerfile (distroless nonroot), `docker-compose.example.yml` mit Volume + Init-Rechten (wie forecast-tool).
-- [ ] **Q-05** CI: fmt, vet, golangci-lint, Tests (race), govulncheck, Build.
-- [ ] **Q-06** Release-Workflow auf Tag `v*.*.*`: amd64-Image nach ghcr.io, SBOM, Trivy (ohne SARIF-Upload, Abbruch bei HIGH/CRITICAL), Smoke-Test des Containers.
-- [ ] **Q-07** Dependabot (gomod, github-actions, docker). Auto-Delete von Branches ist bereits an.
+- [x] **Q-01** Go-Modul, Projektstruktur (`cmd/quiz`, `internal/...`), Makefile, `.gitignore`, LICENSE-Entscheidung.
+- [x] **Q-02** Konfiguration aus ENV mit Validierung, strukturierte Logs, `/healthz`.
+- [x] **Q-03** SQLite-Schema + Migrationen: Quiz, Person, Bild, Sticker, Teilnehmer, Runde, Antwort.
+- [x] **Q-04** Dockerfile (distroless nonroot), `docker-compose.example.yml` mit Volume + Init-Rechten (wie forecast-tool).
+- [x] **Q-05** CI: fmt, vet, golangci-lint, Tests (race), govulncheck, Build.
+- [x] **Q-06** Release-Workflow auf Tag `v*.*.*`: amd64-Image nach ghcr.io, SBOM, Trivy (ohne SARIF-Upload, Abbruch bei HIGH/CRITICAL), Smoke-Test des Containers.
+- [x] **Q-07** Dependabot (gomod, github-actions, docker). Auto-Delete von Branches ist bereits an.
 - [ ] **Q-08** i18n-Grundlage (de/en), Sprachwahl per Flagge, gespeichert im Cookie.
 
 ### Epic 1 – Admin und Verwaltung (MVP)
