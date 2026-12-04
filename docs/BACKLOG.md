@@ -1,6 +1,6 @@
 # Backlog – quiz
 
-Stand: 2026-12-04 · Status: Entwurf, mit Owner abgestimmt (Runde 1)
+Stand: 2026-12-04 · Status: mit Owner abgestimmt (Runde 2), bereit zur Umsetzung
 
 ## Ziel
 
@@ -22,21 +22,25 @@ dem eigenen VPS hinter Cloudflare.
 | E3 | Wiedereinstieg | Nach Reload/Verbindungsabbruch zurück ins laufende Spiel ohne Punktverlust (Cookie mit Teilnehmer-Token). |
 | E4 | Admin | Wechsel oben rechts ins Admin-Menü. Passwort aus Umgebungsvariable. Admin ist gleichzeitig Moderator. |
 | E5 | Bilder | Werden **unverändert** gezeigt. Keine automatische Unschärfe. Im Admin-Editor können Smileys/Sticker frei platziert, verschoben, skaliert (und gelöscht) werden, um Gesichter zu verdecken. |
-| E6 | Antwortauswahl | Bei jedem Bild stehen **alle Personen** des Quiz zur Wahl (Suche/Filter in der Liste, weil bis ~30+ Namen). |
-| E7 | Personenverwaltung | Admin pflegt die Personenliste (anlegen, umbenennen, löschen) in der UI und per API. |
-| E8 | Zeit | Countdown 60 s oben rechts **nur als Info**. Runde beenden/Auflösung steuert der Admin. Gemessen wird die Zeit vom Rundenstart bis zum Tipp. |
+| E6 | Antwortauswahl | Bei jedem Bild stehen **alle Personen** des Quiz zur Wahl, alphabetisch sortiert, mit Suche/Filter. |
+| E7 | Personenverwaltung | Eigene Personenliste **je Quiz** (wird mit dem Quiz gelöscht). Pflege in UI und per API. |
+| E8 | Zeit | Countdown 60 s oben rechts **nur als Info**. Tippen ist bis zur Auflösung durch den Admin möglich (nach 60 s ohne Zeitbonus). Gemessen wird vom Rundenstart bis zum **letzten** Tipp. |
+| E8a | Tipp ändern | Bis zur Auflösung beliebig oft änderbar; danach gesperrt. Teilnehmende haben **keinerlei Steuerung** über den Ablauf. |
 | E9 | Wertung | Zuerst zählt richtig/falsch, dann Tempo (siehe Wertungsregel). |
-| E10 | Nach jedem Bild | Auflösung: Originalbild (mit Stickern), Name, Begleittext, Zwischenstand. |
+| E10 | Begleittext und Auflösung | Begleittext erscheint direkt mit dem Bild. Nach der Auflösung: richtiger Name und Zwischenstand. |
+| E10a | Zugang zum Quiz | Startseite zeigt nur Quiz, die der Admin **geöffnet** hat. Späteres Beitreten erlaubt; verpasste Runden zählen 0. |
+| E10b | Präsentation | Admin teilt seinen Bildschirm → **Präsentationsansicht gehört ins MVP**. |
 | E11 | Live-Anzeige | Teilnehmende sehen, wie viele schon getippt haben. |
 | E12 | Geräte | Primär Laptop/Desktop, mobil muss funktionieren (responsive). |
 | E13 | Datenschutz | Quiz löschen löscht **alle** zugehörigen Daten: Bilder, Texte, Personen, Teilnehmer, Antworten. |
 | E14 | API | Vollständig: alles, was die UI kann (Quiz, Personen, Bilder, Sticker, Steuerung, Löschen). Bearer-Token aus Umgebungsvariable. |
 | E15 | Sprache | Deutsch (Standard), Englisch umschaltbar per Flagge. |
-| E16 | Betrieb | Nur HTTP im Container; TLS übernimmt Cloudflare. |
+| E16 | Betrieb | Nur HTTP im Container; TLS übernimmt Cloudflare. VPS ist **amd64** → Image nur für linux/amd64. |
+| E17 | Schutz vor Schummeln | Teilnehmende sind IT-affin. Die Lösung darf vor der Auflösung **auf keinem Weg** zum Client gelangen (siehe Epic 6). |
 
-### Wertungsregel (Vorschlag, bitte bestätigen)
+### Wertungsregel (bestätigt)
 
-- Richtig: **1000 Punkte** + **Zeitbonus 0–500** (linear, 500 bei 0 s, 0 ab 60 s).
+- Richtig: **1000 Punkte** + **Zeitbonus 0–500** (linear, 500 bei 0 s, 0 ab 60 s; Zeit des letzten Tipps).
 - Falsch oder kein Tipp: 0 Punkte.
 - Rangfolge: Punkte; bei Gleichstand mehr Treffer, dann geringere Gesamtzeit der Treffer.
 
@@ -52,7 +56,7 @@ Zeitbonus), Tempo entscheidet erst unter Gleichen.
 - **Sticker-Editor**: Overlays (Emoji, Position, Größe, Drehung optional) werden als
   Daten gespeichert. Der Server rendert daraus das **Spielbild** und liefert
   Teilnehmenden **nie das Original** aus (sonst per DevTools aufdeckbar).
-- **Image**: Multi-Stage-Build, `gcr.io/distroless/static:nonroot`, amd64 + arm64.
+- **Image**: Multi-Stage-Build, `gcr.io/distroless/static:nonroot`, nur linux/amd64.
 - **Konfiguration** (Präfix `QUIZ_`):
   `QUIZ_ADDR`, `QUIZ_DATA_DIR`, `QUIZ_ADMIN_PASSWORD`, `QUIZ_API_TOKEN`, `QUIZ_BASE_URL` (optional), `TZ`.
   Start verweigern, wenn Passwort/Token fehlen oder zu kurz sind.
@@ -64,9 +68,8 @@ Zeitbonus), Tempo entscheidet erst unter Gleichen.
 - [ ] **Kein Code-/Secret-Scanning im privaten Repo** (kein GHAS): kein CodeQL-Workflow,
       Trivy-Ergebnis nicht als SARIF hochladen, sondern als Tabelle im Log und
       Build bei kritischen/hohen Funden abbrechen. Kein Branch-Schutz verfügbar.
-- [ ] **Actions-Minuten** für private Repos begrenzt (2000/Monat frei): arm64 nativ
-      (`ubuntu-24.04-arm`) statt QEMU bauen, Release nur auf Tag.
-- [ ] **VPS-Architektur** (amd64 oder arm64?) – bestimmt, ob arm64 überhaupt nötig ist.
+- [x] **Actions-Minuten** für private Repos begrenzt (2000/Monat frei): nur amd64 bauen (kein QEMU), Release nur auf Tag.
+- [x] **VPS-Architektur**: amd64.
 - [ ] **Cloudflare**: SSE-Pfad nicht cachen (`Cache-Control: no-store`), Bild-URLs
       `private, no-store`; Upload-Limit 100 MB pro Request (Free-Plan) reicht.
 - [ ] **Einwilligung** der Kolleg:innen für die Fotos (Hinweis in README; Bilder nur im Quiz-Kontext).
@@ -83,15 +86,15 @@ Priorität: **MVP** = erste spielbare Version für das Team-Event; **Später** =
 - [ ] **Q-03** SQLite-Schema + Migrationen: Quiz, Person, Bild, Sticker, Teilnehmer, Runde, Antwort.
 - [ ] **Q-04** Dockerfile (distroless nonroot), `docker-compose.example.yml` mit Volume + Init-Rechten (wie forecast-tool).
 - [ ] **Q-05** CI: fmt, vet, golangci-lint, Tests (race), govulncheck, Build.
-- [ ] **Q-06** Release-Workflow auf Tag `v*.*.*`: Multi-Arch-Image nach ghcr.io, SBOM, Trivy (ohne SARIF-Upload), Smoke-Test des Containers.
+- [ ] **Q-06** Release-Workflow auf Tag `v*.*.*`: amd64-Image nach ghcr.io, SBOM, Trivy (ohne SARIF-Upload, Abbruch bei HIGH/CRITICAL), Smoke-Test des Containers.
 - [ ] **Q-07** Dependabot (gomod, github-actions, docker). Auto-Delete von Branches ist bereits an.
 - [ ] **Q-08** i18n-Grundlage (de/en), Sprachwahl per Flagge, gespeichert im Cookie.
 
 ### Epic 1 – Admin und Verwaltung (MVP)
 
 - [ ] **Q-10** Admin-Login per Passwort (Session-Cookie, HttpOnly, SameSite=Strict), Rate-Limit gegen Raten, Logout.
-- [ ] **Q-11** Quiz anlegen, umbenennen, löschen (löscht alle Daten inkl. Dateien, mit Bestätigung).
-- [ ] **Q-12** Personenverwaltung: anlegen, umbenennen, löschen; Import als Liste (eine Person pro Zeile).
+- [ ] **Q-11** Quiz anlegen, umbenennen, öffnen/schließen (Sichtbarkeit auf der Startseite), löschen (löscht alle Daten inkl. Dateien, mit Bestätigung).
+- [ ] **Q-12** Personenverwaltung je Quiz: anlegen, umbenennen, löschen; Import als Liste (eine Person pro Zeile).
 - [ ] **Q-13** Bilder hochladen (JPEG/PNG/WebP), richtige Person zuordnen, optionaler Begleittext, Reihenfolge per Drag & Drop.
 - [ ] **Q-14** Upload-Verarbeitung: Typprüfung, Größenlimit, EXIF entfernen, verkleinern, Vorschaubild.
 
@@ -104,12 +107,12 @@ Priorität: **MVP** = erste spielbare Version für das Team-Event; **Später** =
 
 ### Epic 3 – Spielablauf (MVP)
 
-- [ ] **Q-30** Startseite: Liste der Quiz → Namen eingeben → Lobby („Warte auf Start“, Liste der Mitspielenden).
+- [ ] **Q-30** Startseite: nur geöffnete Quiz → Namen eingeben → Lobby („Warte auf Start“, Liste der Mitspielenden). Beitritt auch während des Spiels (Einstieg in die aktuelle Runde).
 - [ ] **Q-31** Teilnehmer-Token im Cookie; Wiedereinstieg nach Reload in den aktuellen Zustand.
 - [ ] **Q-32** Moderationsansicht: Start, nächste Runde, Auflösen, Skip, Stopp; Anzeige „x von y haben getippt“.
-- [ ] **Q-33** Rundenansicht Teilnehmende: Bild, Namensliste mit Suche, ein Tipp pro Runde, 60-s-Info-Countdown oben rechts.
+- [ ] **Q-33** Rundenansicht Teilnehmende: Bild + Begleittext, Namensliste mit Suche, Tipp bis zur Auflösung änderbar, 60-s-Info-Countdown oben rechts, „x von y haben getippt“. Keine Steuerelemente für den Ablauf.
 - [ ] **Q-34** Live-Synchronisation per SSE: Zustandswechsel, Tipp-Zähler, Countdown-Start (Serverzeit), Heartbeat.
-- [ ] **Q-35** Antwortzeit serverseitig messen (Rundenstart → Eingang des Tipps), nicht vom Client.
+- [ ] **Q-35** Antwortzeit serverseitig messen (Rundenstart → Eingang des letzten Tipps), nicht vom Client. Tipps nach Auflösung werden abgewiesen.
 - [ ] **Q-36** Auflösung: Bild, richtiger Name, Begleittext, eigene Antwort richtig/falsch, Zwischenstand (Top 10 + eigener Platz).
 - [ ] **Q-37** Endauswertung: Rangliste (Punkte, Treffer, Zeit), Siegerehrung Top 3.
 
@@ -120,6 +123,9 @@ Priorität: **MVP** = erste spielbare Version für das Team-Event; **Später** =
 - [ ] **Q-42** OpenAPI-Beschreibung im Repo + Beispiele mit `curl`.
 - [ ] **Q-43** Kleines CLI (`cmd/quizctl`): Ordner mit Bildern + `quiz.yaml` (Datei → Person, Text) in einem Schritt hochladen.
 
+- [ ] **Q-38** Präsentationsansicht (Admin, für Bildschirmfreigabe): Bild groß, Begleittext, Countdown, Tipp-Zähler, nach Auflösung Name + Zwischenstand, am Ende Siegerehrung. Zeigt **nie** die Lösung vor der Auflösung.
+- [ ] **Q-39** Moderationsansicht so gestalten, dass sie gefahrlos geteilt werden kann: Lösung standardmäßig verborgen, nur per bewusstem Klick kurz einblendbar (oder Moderation in eigenem Fenster).
+
 ### Epic 5 – Qualität und Betrieb (MVP)
 
 - [ ] **Q-50** Tests: Wertung, Zustandsautomat der Runde, API-Auth, Löschen (keine Restdaten).
@@ -127,9 +133,37 @@ Priorität: **MVP** = erste spielbare Version für das Team-Event; **Später** =
 - [ ] **Q-52** Sicherheits-Header (CSP, keine externen Schriften/CDNs), CSRF-Schutz für Admin-Formulare.
 - [ ] **Q-53** README: Betrieb auf VPS, ENV-Variablen, ghcr-Login, Cloudflare-Hinweise, Datenschutz-Hinweis.
 
+### Epic 6 – Schutz vor Schummeln (MVP)
+
+Annahme: Teilnehmende nutzen DevTools, lesen Netzwerkverkehr mit, raten URLs und
+schreiben eigene Requests. Die Lösung ist erst nach der Auflösung öffentlich.
+
+**Lösung verlässt den Server nicht zu früh**
+- [ ] **Q-70** Runden-Daten an Teilnehmende enthalten **keine** Lösung: keine Person-ID, kein Name, kein Hinweis im HTML, in SSE-Events, Attributen, Kommentaren oder JS-Variablen. Die Lösung wird erst mit dem Auflösungs-Event gesendet.
+- [ ] **Q-71** Antwort auf einen Tipp sagt **nicht**, ob er richtig ist (sonst könnte man durch Ändern alle Namen durchprobieren). Nur „gespeichert“.
+- [ ] **Q-72** „x von y haben getippt“ zeigt nur die Anzahl, **keine Verteilung** auf Namen vor der Auflösung.
+- [ ] **Q-73** Namensliste immer alphabetisch und für alle Runden identisch (keine Reihenfolge-Hinweise).
+
+**Bilder geben nichts preis**
+- [ ] **Q-74** Spielbild wird serverseitig **neu kodiert**: Sticker fest eingerechnet und deckend (kein Alpha), keine Ebenen, **alle Metadaten entfernt** (EXIF, XMP, ICC-Kommentare, **eingebettete EXIF-Vorschaubilder** – die enthalten sonst das unbearbeitete Original).
+- [ ] **Q-75** Originalbilder liegen außerhalb der ausgelieferten Pfade und sind nur mit Admin-Session abrufbar.
+- [ ] **Q-76** Bild-URLs sind zufällig und kurzlebig (z. B. signiertes Token pro Runde), **keine** fortlaufenden IDs, keine Original-Dateinamen, kein Inhalts-Hash. Ein Bild ist nur abrufbar, solange seine Runde läuft oder aufgelöst ist – **kein Vorabruf künftiger Bilder** durch URL-Raten.
+- [ ] **Q-77** Hochgeladene Dateinamen werden verworfen (sie heißen oft wie die Person).
+- [ ] **Q-78** Warnung im Admin, wenn der Begleittext den Namen (oder Vornamen) der Lösung enthält.
+
+**Spielablauf ist manipulationssicher**
+- [ ] **Q-79** Zustandsautomat nur auf dem Server; Teilnehmer-Endpunkte können nur beitreten und tippen. Steuer-Endpunkte nur mit Admin-Session oder API-Token.
+- [ ] **Q-80** Teilnehmer-Token: zufällig (≥128 Bit), HttpOnly, Secure (hinter Cloudflare), SameSite=Lax; an genau einen Namen gebunden. Ein vergebener Name kann nicht von einem anderen Browser übernommen werden (Admin kann Teilnehmer zurücksetzen/entfernen).
+- [ ] **Q-81** Tipps nur für die eigene ID, nur für die aktuelle Runde, nur vor Auflösung; Zeit ausschließlich serverseitig. Client-Zeitstempel werden ignoriert.
+- [ ] **Q-82** Rate-Limits: Beitritt, Tipps, Admin-Login (mit Sperre nach Fehlversuchen). Max. Teilnehmer je Quiz begrenzt; Namen auf Länge/Zeichen geprüft.
+- [ ] **Q-83** Eingaben überall escapen (templ), strikte CSP ohne Inline-Skripte, keine externen Ressourcen, CSRF-Schutz für alle zustandsändernden Admin-Requests.
+
+**Nachweis**
+- [ ] **Q-84** Automatisierter Test „kein Leak“: spielt eine Runde durch und durchsucht **alle** Antworten an Teilnehmende (HTML, JSON, SSE, Bild-Bytes/Metadaten) vor der Auflösung nach Name und ID der Lösung.
+- [ ] **Q-85** Test: künftige Bild-URLs und Original-URLs liefern 403/404; Tipp-Antwort ist für richtig und falsch byte-gleich.
+
 ### Später
 
-- [ ] **Q-60** Präsentationsansicht für Bildschirmfreigabe (Bild groß, Zähler, Zwischenstand) getrennt von der Moderation.
 - [ ] **Q-61** Ergebnisse als CSV/JSON exportieren.
 - [ ] **Q-62** Quiz duplizieren / Personenliste aus anderem Quiz übernehmen.
 - [ ] **Q-63** Weitere Sticker (eigene PNGs hochladen, Unschärfe-Pinsel als Alternative zum Smiley).
@@ -138,12 +172,4 @@ Priorität: **MVP** = erste spielbare Version für das Team-Event; **Später** =
 
 ## Offene Fragen
 
-1. **Wertung**: Regel oben so ok?
-2. **Tipp ändern**: Darf man seinen Tipp bis zur Auflösung ändern, oder zählt der erste?
-3. **Tipps nach 60 s**: Weiter erlaubt bis zur Auflösung (dann ohne Zeitbonus) oder gesperrt?
-4. **Begleittext**: Schon während der Runde als Hinweis zeigen oder erst bei der Auflösung?
-5. **Personen**: Eigene Liste je Quiz (wird mit dem Quiz gelöscht) oder eine globale Liste für alle Quiz?
-6. **Spätes Beitreten**: Darf man in ein laufendes Quiz einsteigen (verpasste Runden = 0 Punkte)?
-7. **Startseite**: Nur Quiz zeigen, die der Admin „geöffnet“ hat, oder alle?
-8. **VPS**: amd64 oder arm64?
-9. **Präsentationsansicht** (Q-60): Teilst du beim Spielen deinen Bildschirm, sodass sie doch ins MVP gehört?
+Keine. Alle Fragen aus Runde 1 sind beantwortet und oben eingearbeitet.
