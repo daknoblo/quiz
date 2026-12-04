@@ -253,6 +253,7 @@ func TestAnswersUseLastServerTimeAndLockAfterReveal(t *testing.T) {
 	if err == nil {
 		q.round().Started = time.Now().Add(-65 * time.Second).UnixMilli()
 		err = f.app.store.Save(q)
+		delete(f.app.snapshots, q.ID)
 	}
 	f.app.mu.Unlock()
 	if err != nil {

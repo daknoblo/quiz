@@ -174,6 +174,7 @@ func TestFutureOriginalAndExpiredImageURLsDenied(t *testing.T) {
 	future := Round{ID: newID(), ImageID: q.Images[1].ID, Media: newID(), Status: "planned"}
 	q.Rounds = append(q.Rounds, future)
 	err = f.app.store.Save(q)
+	delete(f.app.snapshots, q.ID)
 	f.app.mu.Unlock()
 	if err != nil {
 		t.Fatal(err)
@@ -195,6 +196,7 @@ func TestFutureOriginalAndExpiredImageURLsDenied(t *testing.T) {
 	f.app.mu.Lock()
 	q.Rounds = q.Rounds[:1]
 	err = f.app.store.Save(q)
+	delete(f.app.snapshots, q.ID)
 	f.app.mu.Unlock()
 	if err != nil {
 		t.Fatal(err)

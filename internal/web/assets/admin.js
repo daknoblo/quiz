@@ -33,7 +33,7 @@
     render();
   };
   const reorder = async (ids) => { await api(base + "/images/order", "PUT", { ids }); await refresh(); };
-  const nameWarning = (text, person) => person?.name.toLocaleLowerCase().split(/\s+/).some((part) => part.length >= 2 && text.toLocaleLowerCase().includes(part));
+  const nameWarning = (text, person) => person?.name.toLocaleLowerCase().split(/\s+/).some((part) => text.toLocaleLowerCase().includes(part));
   const render = () => {
     const locked = quiz.phase !== "lobby";
     $("edit-title").value = quiz.title;

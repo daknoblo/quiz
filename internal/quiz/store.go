@@ -64,6 +64,27 @@ func OpenStore(dir string) (*Store, error) {
 
 func (s *Store) Close() error { return s.db.Close() }
 
+func (s *Store) AddParticipant(qid string, p Participant) error {
+	data, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec("INSERT INTO participant(id,quiz_id,name_key,token_hash,data) VALUES (?,?,?,?,?)",
+		p.ID, qid, nameKey(p.Name), p.TokenHash, data)
+	return err
+}
+
+func (s *Store) SaveAnswer(roundID string, a Answer) error {
+	data, err := json.Marshal(a)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`INSERT INTO answer(round_id,participant_id,person_id,data) VALUES (?,?,?,?)
+ON CONFLICT(round_id,participant_id) DO UPDATE SET person_id=excluded.person_id,data=excluded.data`,
+		roundID, a.PlayerID, a.PersonID, data)
+	return err
+}
+
 func (s *Store) List() ([]QuizMeta, error) {
 	rows, err := s.db.Query("SELECT data FROM quiz ORDER BY id")
 	if err != nil {

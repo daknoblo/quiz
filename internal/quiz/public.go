@@ -139,7 +139,7 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request) error {
 		w.Header().Set("Retry-After", "600")
 		return problem(429, "Zu viele Beitrittsversuche / too many join attempts")
 	}
-	q, err := s.store.Get(r.PathValue("quiz"))
+	q, err := s.snapshot(r.PathValue("quiz"))
 	if err != nil {
 		return err
 	}
@@ -168,18 +168,19 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request) error {
 		return problem(409, "Quiz ist voll (30) / quiz is full (30)")
 	}
 	token := newID()
-	q.Participants = append(q.Participants, Participant{ID: newID(), Name: body.Name, TokenHash: tokenHash(token)})
-	if err := s.store.Save(q); err != nil {
+	player := Participant{ID: newID(), Name: body.Name, TokenHash: tokenHash(token)}
+	if err := s.store.AddParticipant(q.ID, player); err != nil {
 		return err
 	}
+	q.Participants = append(q.Participants, player)
 	s.cookie(w, playerCookie(q.ID), token, 30*24*3600, false)
-	s.notify(q.ID)
+	s.publish(q)
 	s.json(w, 200, map[string]bool{"saved": true})
 	return nil
 }
 
 func (s *Server) state(qid string, r *http.Request) (*PublicState, error) {
-	q, err := s.store.Get(qid)
+	q, err := s.snapshot(qid)
 	if err != nil {
 		return nil, err
 	}
@@ -204,7 +205,7 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request) error {
 	if !s.sameOrigin(r) {
 		return problem(403, "Ungültiger Ursprung / invalid origin")
 	}
-	q, err := s.store.Get(r.PathValue("quiz"))
+	q, err := s.snapshot(r.PathValue("quiz"))
 	if err != nil {
 		return err
 	}
@@ -238,6 +239,9 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request) error {
 		return problem(400, "Ungültige Auswahl / invalid choice")
 	}
 	a := Answer{PlayerID: player.ID, PersonID: personID, Elapsed: max(0, time.Now().UnixMilli()-round.Started)}
+	if err := s.store.SaveAnswer(round.ID, a); err != nil {
+		return err
+	}
 	replaced := false
 	for i := range round.Answers {
 		if round.Answers[i].PlayerID == player.ID {
@@ -247,10 +251,7 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request) error {
 	if !replaced {
 		round.Answers = append(round.Answers, a)
 	}
-	if err := s.store.Save(q); err != nil {
-		return err
-	}
-	s.notify(q.ID)
+	s.publish(q)
 	// Deliberately byte-identical for correct, incorrect and changed guesses.
 	s.json(w, 200, map[string]bool{"saved": true})
 	return nil
@@ -264,7 +265,7 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request) error {
 		}
 		return err
 	}
-	q, err := s.store.Get(qid)
+	q, err := s.snapshot(qid)
 	if err != nil {
 		return err
 	}

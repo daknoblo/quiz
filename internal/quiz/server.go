@@ -11,19 +11,20 @@ import (
 )
 
 type Server struct {
-	config   Config
-	store    *Store
-	log      *slog.Logger
-	mu       sync.Mutex
-	sessions map[string]session
-	limits   map[string]bucket
-	watchers map[string]map[chan struct{}]struct{}
-	streams  map[string]int
+	config    Config
+	store     *Store
+	log       *slog.Logger
+	mu        sync.Mutex
+	sessions  map[string]session
+	limits    map[string]bucket
+	watchers  map[string]map[chan struct{}]struct{}
+	streams   map[string]int
+	snapshots map[string]*Quiz
 }
 
 func NewServer(c Config, store *Store, log *slog.Logger) *Server {
 	return &Server{config: c, store: store, log: log, sessions: map[string]session{},
-		limits: map[string]bucket{}, watchers: map[string]map[chan struct{}]struct{}{}, streams: map[string]int{}}
+		limits: map[string]bucket{}, watchers: map[string]map[chan struct{}]struct{}{}, streams: map[string]int{}, snapshots: map[string]*Quiz{}}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -79,12 +80,29 @@ func (s *Server) locked(next http.Handler) http.Handler {
 }
 
 func (s *Server) notify(qid string) {
+	delete(s.snapshots, qid)
 	for ch := range s.watchers[qid] {
 		select {
 		case ch <- struct{}{}:
 		default:
 		}
 	}
+}
+
+func (s *Server) publish(q *Quiz) {
+	s.notify(q.ID)
+	s.snapshots[q.ID] = q
+}
+
+func (s *Server) snapshot(qid string) (*Quiz, error) {
+	if q := s.snapshots[qid]; q != nil {
+		return q, nil
+	}
+	q, err := s.store.Get(qid)
+	if err == nil {
+		s.snapshots[qid] = q
+	}
+	return q, err
 }
 
 func (s *Server) json(w http.ResponseWriter, status int, value any) {

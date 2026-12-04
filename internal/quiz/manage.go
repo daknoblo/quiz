@@ -29,11 +29,13 @@ func (s *Server) manageRoutes() http.Handler {
 	m.HandleFunc("PUT /quizzes/{quiz}", s.endpoint(s.updateQuiz))
 	m.HandleFunc("DELETE /quizzes/{quiz}", s.endpoint(s.deleteQuiz))
 	m.HandleFunc("GET /quizzes/{quiz}/persons", s.endpoint(s.listPersons))
+	m.HandleFunc("GET /quizzes/{quiz}/persons/{person}", s.endpoint(s.getPerson))
 	m.HandleFunc("POST /quizzes/{quiz}/persons", s.endpoint(s.addPersons))
 	m.HandleFunc("POST /quizzes/{quiz}/persons/bulk", s.endpoint(s.addPersons))
 	m.HandleFunc("PUT /quizzes/{quiz}/persons/{person}", s.endpoint(s.updatePerson))
 	m.HandleFunc("DELETE /quizzes/{quiz}/persons/{person}", s.endpoint(s.deletePerson))
 	m.HandleFunc("GET /quizzes/{quiz}/images", s.endpoint(s.listImages))
+	m.HandleFunc("GET /quizzes/{quiz}/images/{image}", s.endpoint(s.getImage))
 	m.HandleFunc("POST /quizzes/{quiz}/images", s.endpoint(s.addImage))
 	m.HandleFunc("PUT /quizzes/{quiz}/images/order", s.endpoint(s.orderImages))
 	m.HandleFunc("PUT /quizzes/{quiz}/images/{image}", s.endpoint(s.updateImage))
@@ -41,6 +43,7 @@ func (s *Server) manageRoutes() http.Handler {
 	m.HandleFunc("GET /quizzes/{quiz}/images/{image}/original", s.endpoint(s.adminImage))
 	m.HandleFunc("GET /quizzes/{quiz}/images/{image}/thumbnail", s.endpoint(s.adminImage))
 	m.HandleFunc("GET /quizzes/{quiz}/images/{image}/stickers", s.endpoint(s.listStickers))
+	m.HandleFunc("GET /quizzes/{quiz}/images/{image}/stickers/{sticker}", s.endpoint(s.getSticker))
 	m.HandleFunc("PUT /quizzes/{quiz}/images/{image}/stickers", s.endpoint(s.changeStickers))
 	m.HandleFunc("POST /quizzes/{quiz}/images/{image}/stickers", s.endpoint(s.changeStickers))
 	m.HandleFunc("PUT /quizzes/{quiz}/images/{image}/stickers/{sticker}", s.endpoint(s.changeStickers))
@@ -82,7 +85,7 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request, editing bool, fn
 		return err
 	}
 	saved = true
-	s.notify(q.ID)
+	s.publish(q)
 	if err := s.removeFiles(q.ID, m.obsolete); err != nil {
 		return err
 	}
@@ -97,7 +100,7 @@ func updateWarnings(q *Quiz) {
 		if person := q.person(p.PersonID); person != nil {
 			text := strings.ToLower(p.Text)
 			for _, name := range strings.Fields(person.Name) {
-				if len([]rune(name)) >= 2 && strings.Contains(text, strings.ToLower(name)) {
+				if strings.Contains(text, strings.ToLower(name)) {
 					p.Warning = true
 				}
 			}
@@ -196,6 +199,19 @@ func (s *Server) listPersons(w http.ResponseWriter, r *http.Request) error {
 	return err
 }
 
+func (s *Server) getPerson(w http.ResponseWriter, r *http.Request) error {
+	q, err := s.store.Get(r.PathValue("quiz"))
+	if err != nil {
+		return err
+	}
+	p := q.person(r.PathValue("person"))
+	if p == nil {
+		return problem(404, "Person nicht gefunden / person not found")
+	}
+	s.json(w, 200, p)
+	return nil
+}
+
 func (s *Server) addPersons(w http.ResponseWriter, r *http.Request) error {
 	var body struct {
 		Name  string   `json:"name"`
@@ -275,7 +291,22 @@ func (s *Server) listImages(w http.ResponseWriter, r *http.Request) error {
 		updateWarnings(q)
 		s.json(w, 200, q.Images)
 	}
+
 	return err
+}
+
+func (s *Server) getImage(w http.ResponseWriter, r *http.Request) error {
+	q, err := s.store.Get(r.PathValue("quiz"))
+	if err != nil {
+		return err
+	}
+	updateWarnings(q)
+	p := q.photo(r.PathValue("image"))
+	if p == nil {
+		return problem(404, "Bild nicht gefunden / image not found")
+	}
+	s.json(w, 200, p)
+	return nil
 }
 
 func (s *Server) addImage(w http.ResponseWriter, r *http.Request) error {
@@ -397,12 +428,31 @@ func (s *Server) listStickers(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+
 	p := q.photo(r.PathValue("image"))
 	if p == nil {
 		return problem(404, "Bild nicht gefunden / image not found")
 	}
 	s.json(w, 200, p.Stickers)
 	return nil
+}
+
+func (s *Server) getSticker(w http.ResponseWriter, r *http.Request) error {
+	q, err := s.store.Get(r.PathValue("quiz"))
+	if err != nil {
+		return err
+	}
+	p := q.photo(r.PathValue("image"))
+	if p == nil {
+		return problem(404, "Bild nicht gefunden / image not found")
+	}
+	for _, sticker := range p.Stickers {
+		if sticker.ID == r.PathValue("sticker") {
+			s.json(w, 200, sticker)
+			return nil
+		}
+	}
+	return problem(404, "Sticker nicht gefunden / sticker not found")
 }
 
 func (s *Server) changeStickers(w http.ResponseWriter, r *http.Request) error {
