@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -67,18 +68,30 @@ func run(log *slog.Logger) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	listener, err := net.Listen("tcp", c.Addr)
+	if err != nil {
+		return err
+	}
+	log.Info("quiz listening", "addr", c.Addr)
+	return serve(ctx, srv, listener)
+}
+
+func serve(ctx context.Context, srv *http.Server, listener net.Listener) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	srv.BaseContext = func(net.Listener) context.Context { return ctx }
+	done := make(chan error, 1)
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if err := srv.Shutdown(shutdown); err != nil {
-			log.Error("HTTP shutdown", "error", err)
-		}
+		done <- srv.Shutdown(shutdown)
 	}()
-	log.Info("quiz listening", "addr", c.Addr)
-	err = srv.ListenAndServe()
-	if errors.Is(err, http.ErrServerClosed) {
-		return nil
+	err := srv.Serve(listener)
+	cancel()
+	shutdownErr := <-done
+	if !errors.Is(err, http.ErrServerClosed) {
+		return err
 	}
-	return err
+	return shutdownErr
 }

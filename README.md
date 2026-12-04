@@ -261,7 +261,7 @@ make check
 ```
 
 Die Tests decken unter anderem Wertung, Zustandsautomat, Auth/CSRF, Löschen,
-Neustart-Persistenz, 30 gleichzeitige SSE-Clients mit Tipps in einem Sekundenfenster
+Neustart-Persistenz, sauberen Server-Shutdown, 30 gleichzeitige SSE-Clients mit Tipps in einem Sekundenfenster
 und einen echten 15-Sekunden-Heartbeat ab. Der Heartbeat-Test dauert entsprechend.
 CI prüft zusätzlich generierte templ-Dateien, Formatierung, Vet, Lint,
 Race-Detector, govulncheck und statischen Build.
