@@ -1,0 +1,186 @@
+package web
+
+templ Page(lang, mode, qid string) {
+	<!DOCTYPE html>
+	<html lang={ lang }>
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>quiz · { tr(lang, "Bilderrätsel fürs Team", "Picture quiz for your team") }</title>
+			<script src="/assets/theme.js"></script>
+			<link rel="stylesheet" href="/assets/app.css"/>
+			<script src="/assets/app.js" defer></script>
+			if mode == "admin" {
+				<script src="/assets/admin.js" defer></script>
+			}
+		</head>
+		<body data-mode={ mode } data-quiz={ qid }>
+			<header class="site-header">
+				<a class="brand" href="/">quiz<span> / { tr(lang, "Wer ist das?", "Who is it?") }</span></a>
+				<nav aria-label={ tr(lang, "Hauptnavigation", "Main navigation") }>
+					<button class="subtle" data-language="de" aria-label="Deutsch" title="Deutsch">🇩🇪</button>
+					<button class="subtle" data-language="en" aria-label="English" title="English">🇬🇧</button>
+					<a href="/admin">Admin</a>
+				</nav>
+			</header>
+			<main>
+				<p id="error" class="notice error" role="alert" hidden></p>
+				if mode == "home" {
+					<section class="hero">
+						<p class="eyebrow">{ tr(lang, "Ein Foto. Viele Vermutungen.", "One photo. Many guesses.") }</p>
+						<h1>{ tr(lang, "Erkennst du dein Team?", "Do you recognize your team?") }</h1>
+						<p>{ tr(lang, "Quiz auswählen, Namen eingeben und gemeinsam rätseln.", "Choose a quiz, enter your name and play together.") }</p>
+					</section>
+					<section aria-labelledby="open-title">
+						<div class="row spread">
+							<h2 id="open-title">{ tr(lang, "Geöffnete Quiz", "Open quizzes") }</h2>
+							<button id="refresh-quizzes" class="secondary">{ tr(lang, "Aktualisieren", "Refresh") }</button>
+						</div>
+						<div id="quiz-list" class="grid"><p>{ tr(lang, "Lädt …", "Loading …") }</p></div>
+					</section>
+				} else if mode == "admin" {
+					@Admin(lang, qid)
+				} else {
+					@Game(lang, mode, qid)
+				}
+			</main>
+			<footer>{ tr(lang, "Nur für dieses Team-Quiz. Fotos und Namen werden mit dem Quiz gelöscht.", "For this team quiz only. Photos and names are deleted with the quiz.") }</footer>
+		</body>
+	</html>
+}
+
+templ Game(lang, mode, qid string) {
+	<section id="join-panel" class="card narrow" hidden>
+		<h1>{ tr(lang, "Mitspielen", "Join the game") }</h1>
+		<form id="join-form">
+			<label for="player-name">{ tr(lang, "Dein Name (eindeutig, max. 40 Zeichen)", "Your name (unique, max. 40 characters)") }</label>
+			<input id="player-name" name="name" maxlength="40" autocomplete="nickname" required/>
+			<button>{ tr(lang, "Beitreten", "Join") }</button>
+		</form>
+		<p class="muted">{ tr(lang, "Für den Wiedereinstieg denselben Browser verwenden. Ein verlorener Name kann nur vom Admin zurückgesetzt werden.", "Use the same browser to reconnect. Only the admin can reset a lost name.") }</p>
+	</section>
+	<section id="game-panel" class={ "game", mode } hidden>
+		<div class="row spread">
+			<div><p id="round-label" class="eyebrow"></p><h1 id="game-title"></h1></div>
+			<div class="live-status"><p id="connection" role="status"></p><strong id="countdown" aria-live="off"></strong></div>
+		</div>
+		if mode == "moderate" {
+			<section class="card controls" aria-label={ tr(lang, "Moderation", "Moderation") }>
+				<button data-control="start">{ tr(lang, "Start", "Start") }</button>
+				<button data-control="reveal">{ tr(lang, "Auflösen", "Reveal") }</button>
+				<button data-control="next">{ tr(lang, "Nächste Runde", "Next round") }</button>
+				<button data-control="skip" class="secondary">{ tr(lang, "Überspringen", "Skip") }</button>
+				<button data-control="stop" class="danger">{ tr(lang, "Beenden", "Stop") }</button>
+				<a href={ "/present/" + qid } target="_blank" rel="noopener">{ tr(lang, "Präsentation öffnen ↗", "Open presentation ↗") }</a>
+				<a href={ "/admin/quizzes/" + qid } target="_blank" rel="noopener">{ tr(lang, "Verwaltung (separates Fenster) ↗", "Manage (separate window) ↗") }</a>
+				<p class="muted">{ tr(lang, "Die Lösung bleibt hier bis zur Auflösung verborgen. Verwaltung und Originalbilder nur in einem separaten, nicht geteilten Fenster öffnen.", "The solution stays hidden here until reveal. Open management and original images only in a separate, unshared window.") }</p>
+			</section>
+		}
+		<div id="lobby" class="card">
+			<h2>{ tr(lang, "Warte auf Start", "Waiting for the host") }</h2>
+			<ul id="players" class="chips"></ul>
+		</div>
+		<section id="round-panel" hidden>
+			<div class="photo-frame"><img id="game-image" alt={ tr(lang, "Rätselbild", "Quiz image") }/></div>
+			<p id="companion" class="companion"></p>
+			<div class="row spread"><strong id="guess-count" role="status"></strong><p id="answer-status" role="status"></p></div>
+			<div id="reveal-panel" class="card reveal" hidden><h2 id="solution"></h2><p id="correctness"></p></div>
+			if mode == "play" {
+				<div id="answer-panel">
+					<label for="person-filter">{ tr(lang, "Wer ist auf dem Foto?", "Who is in the photo?") }</label>
+					<input type="search" id="person-filter" placeholder={ tr(lang, "Namen suchen …", "Search names …") } autocomplete="off"/>
+					<div id="choices" class="choices"></div>
+					<p class="muted">{ tr(lang, "Tipps bis zur Auflösung änderbar. Nach 60 Sekunden weiterhin möglich, aber ohne Zeitbonus.", "Change your guess until reveal. Guesses remain possible after 60 seconds, without a speed bonus.") }</p>
+				</div>
+			}
+		</section>
+		<p id="phase-message" class="notice" hidden></p>
+		<section id="score-panel" hidden>
+			<h2 id="score-title"></h2>
+			<div id="podium" class="grid podium"></div>
+			<div class="table-wrap">
+				<table>
+					<thead><tr><th>#</th><th>{ tr(lang, "Name", "Name") }</th><th>{ tr(lang, "Punkte", "Points") }</th><th>{ tr(lang, "Treffer", "Hits") }</th><th>{ tr(lang, "Zeit (Treffer)", "Time (correct guesses)") }</th></tr></thead>
+					<tbody id="standings"></tbody>
+				</table>
+			</div>
+		</section>
+	</section>
+}
+
+templ Admin(lang, qid string) {
+	<section id="login-panel" class="card narrow" hidden>
+		<h1>{ tr(lang, "Admin-Anmeldung", "Admin login") }</h1>
+		<form id="login-form">
+			<label for="password">{ tr(lang, "Passwort", "Password") }</label>
+			<input id="password" type="password" autocomplete="current-password" required/>
+			<button>{ tr(lang, "Anmelden", "Log in") }</button>
+		</form>
+	</section>
+	<div id="admin-shell" hidden>
+		<div class="row spread"><h1>{ tr(lang, "Quiz-Verwaltung", "Quiz management") }</h1><button id="logout" class="secondary">{ tr(lang, "Abmelden", "Log out") }</button></div>
+		<p class="notice">{ tr(lang, "Achtung: Diese Verwaltung zeigt Lösungen und Originalbilder. Für die Bildschirmfreigabe ausschließlich Moderation oder Präsentation verwenden.", "Warning: management shows solutions and original images. Share only the moderation or presentation window.") }</p>
+		if qid == "" {
+			<form id="create-quiz" class="card row">
+				<label for="quiz-title">{ tr(lang, "Neues Quiz", "New quiz") }</label>
+				<input id="quiz-title" maxlength="120" required/>
+				<button>{ tr(lang, "Anlegen", "Create") }</button>
+			</form>
+			<div id="admin-list" class="grid"></div>
+		} else {
+			<a href="/admin">← { tr(lang, "Alle Quiz", "All quizzes") }</a>
+			<section class="card">
+				<form id="quiz-settings">
+					<label for="edit-title">{ tr(lang, "Titel", "Title") }</label>
+					<input id="edit-title" maxlength="120" required/>
+					<label class="row"><input id="quiz-open" type="checkbox"/>{ tr(lang, "Geöffnet (auf Startseite sichtbar)", "Open (visible on home page)") }</label>
+					<button>{ tr(lang, "Speichern", "Save") }</button>
+				</form>
+				<div class="row">
+					<a class="button" href={ "/moderate/" + qid } target="_blank" rel="noopener">{ tr(lang, "Moderation ↗", "Moderation ↗") }</a>
+					<a href={ "/present/" + qid } target="_blank" rel="noopener">{ tr(lang, "Präsentation ↗", "Presentation ↗") }</a>
+					<a href={ "/play/" + qid } target="_blank" rel="noopener">{ tr(lang, "Teilnahmelink ↗", "Join link ↗") }</a>
+					<button id="delete-quiz" class="danger">{ tr(lang, "Quiz vollständig löschen", "Delete quiz and all data") }</button>
+				</div>
+			</section>
+			<p id="content-lock" class="notice" hidden>{ tr(lang, "Quiz gestartet: Personen, Bilder und Sticker sind eingefroren.", "Quiz started: people, images and stickers are locked.") }</p>
+			<section class="card">
+				<h2>{ tr(lang, "Personen", "People") }</h2>
+				<form id="add-persons">
+					<label for="person-names">{ tr(lang, "Eine Person pro Zeile (max. 200)", "One person per line (max. 200)") }</label>
+					<textarea id="person-names" rows="3" required></textarea>
+					<button>{ tr(lang, "Personen hinzufügen", "Add people") }</button>
+				</form>
+				<div id="person-list"></div>
+			</section>
+			<section class="card">
+				<h2>{ tr(lang, "Bilder hochladen", "Upload pictures") }</h2>
+				<form id="upload-image">
+					<label for="upload-person">{ tr(lang, "Richtige Person", "Correct person") }</label>
+					<select id="upload-person" name="person_id" required></select>
+					<label for="upload-text">{ tr(lang, "Begleittext (sofort sichtbar)", "Companion text (visible immediately)") }</label>
+					<textarea id="upload-text" name="text" maxlength="2000" rows="2"></textarea>
+					<p id="text-warning" class="warning" hidden>{ tr(lang, "Achtung: Der Text enthält den Namen oder Vornamen der Lösung!", "Warning: the text contains the solution name or first name!") }</p>
+					<label for="upload-file">JPEG / PNG / WebP · max. 12 MiB</label>
+					<input id="upload-file" type="file" name="file" accept="image/jpeg,image/png,image/webp" required/>
+					<button>{ tr(lang, "Hochladen", "Upload") }</button>
+				</form>
+			</section>
+			<section>
+				<h2>{ tr(lang, "Bildreihenfolge", "Picture order") }</h2>
+				<p class="muted">{ tr(lang, "Bilder ziehen oder Pfeile verwenden. Sticker verdecken das Original erst im Spielbild.", "Drag pictures or use the arrows. Stickers cover the original in the game image only.") }</p>
+				<div id="image-list" class="grid"></div>
+			</section>
+			<section class="card"><h2>{ tr(lang, "Teilnehmende zurücksetzen", "Reset participants") }</h2><p class="muted">{ tr(lang, "Entfernen löscht auch alle Antworten und Punkte dieser Person. Danach kann der Name neu beitreten.", "Removing a participant also deletes their answers and score. Their name can then rejoin.") }</p><div id="participant-list"></div></section>
+			<dialog id="sticker-dialog">
+				<div class="row spread"><h2>{ tr(lang, "Sticker-Editor · Original (nur Admin)", "Sticker editor · original (admin only)") }</h2><button id="close-editor" class="secondary">{ tr(lang, "Schließen", "Close") }</button></div>
+				<p>{ tr(lang, "Smiley auf das Bild ziehen oder anklicken. Sticker im Bild per Maus/Touch verschieben; Größe unten einstellen. Gesicht vollständig und großzügig verdecken.", "Drag a smiley onto the image or click it. Move stickers using mouse/touch; resize below. Cover the whole face generously.") }</p>
+				<div class="row palette"><button data-sticker="smile" draggable="true">🙂</button><button data-sticker="cool" draggable="true">😎</button><button data-sticker="neutral" draggable="true">😐</button></div>
+				<canvas id="editor-canvas" aria-label={ tr(lang, "Bild mit verschiebbaren Stickern", "Image with movable stickers") }></canvas>
+				<label for="sticker-size">{ tr(lang, "Größe des ausgewählten Stickers", "Selected sticker size") }</label>
+				<input id="sticker-size" type="range" min="0.03" max="1" step="0.01" value="0.25"/>
+				<div class="row"><button id="remove-sticker" class="danger">{ tr(lang, "Sticker löschen", "Delete sticker") }</button><button id="save-stickers">{ tr(lang, "Spielbild speichern", "Save game image") }</button></div>
+			</dialog>
+		}
+	</div>
+}

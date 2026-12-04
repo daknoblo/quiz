@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 	"sync"
+
+	"github.com/daknoblo/quiz/internal/web"
 )
 
 type Server struct {
@@ -26,6 +28,13 @@ func NewServer(c Config, store *Store, log *slog.Logger) *Server {
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.Handle("GET /assets/", http.FileServer(http.FS(web.Assets)))
+	mux.HandleFunc("GET /{$}", s.page("home"))
+	mux.HandleFunc("GET /admin", s.page("admin"))
+	mux.HandleFunc("GET /admin/quizzes/{quiz}", s.page("admin"))
+	mux.HandleFunc("GET /play/{quiz}", s.page("play"))
+	mux.HandleFunc("GET /moderate/{quiz}", s.page("moderate"))
+	mux.HandleFunc("GET /present/{quiz}", s.page("present"))
 	manage := s.manageRoutes()
 	mux.Handle("/api/v1/", s.locked(s.auth(http.StripPrefix("/api/v1", manage), true)))
 	mux.Handle("/admin/api/", s.locked(s.auth(http.StripPrefix("/admin/api", manage), false)))
