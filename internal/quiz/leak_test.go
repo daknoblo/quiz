@@ -182,9 +182,9 @@ func TestFutureOriginalAndExpiredImageURLsDenied(t *testing.T) {
 	f.request(player, "GET", "/media/"+future.Media, nil, nil, 404)
 	p := q.Images[0]
 	for path, status := range map[string]int{
-		"/admin/api/quizzes/" + q.ID + "/images/" + p.ID + "/original":  401,
-		"/admin/api/quizzes/" + q.ID + "/images/" + p.ID + "/thumbnail": 401,
-		"/api/v1/quizzes/" + q.ID + "/images/" + p.ID + "/original":     401,
+		"/admin/api/quizzes/" + q.ID + "/images/" + p.ID + "/original":  404,
+		"/admin/api/quizzes/" + q.ID + "/images/" + p.ID + "/thumbnail": 404,
+		"/api/v1/quizzes/" + q.ID + "/images/" + p.ID + "/original":     404,
 		"/data/images/" + q.ID + "/" + p.Original:                       404,
 		"/images/" + p.ID:      404,
 		"/media/" + p.ID:       404,

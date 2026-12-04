@@ -158,6 +158,9 @@ func (s *Server) updateQuiz(w http.ResponseWriter, r *http.Request) error {
 	if err := decode(r, &body); err != nil {
 		return err
 	}
+	if body.Title == nil && body.Open == nil {
+		return problem(400, "Titel oder Öffnungsstatus erforderlich / title or open required")
+	}
 	return s.change(w, r, false, func(m *mutation) error {
 		if body.Title != nil {
 			if !validTitle(*body.Title) {
@@ -469,6 +472,9 @@ func (s *Server) changeStickers(w http.ResponseWriter, r *http.Request) error {
 			}
 			if err := decode(r, &body); err != nil {
 				return err
+			}
+			if body.Stickers == nil {
+				return problem(400, "Sticker-Array erforderlich / stickers array required")
 			}
 			p.Stickers = body.Stickers
 			for i := range p.Stickers {

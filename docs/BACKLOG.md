@@ -1,6 +1,6 @@
 # Backlog – quiz
 
-Stand: 2026-12-04 · Status: mit Owner abgestimmt (Runde 2), bereit zur Umsetzung
+Stand: 2026-12-04 · Status: MVP umgesetzt; Betrieb/Einwilligung durch Owner
 
 ## Ziel
 
@@ -65,16 +65,20 @@ Tempo entscheidet erst bei gleicher Trefferzahl.
 
 ## Voraussetzungen und Prüfpunkte vor dem Start
 
-- [ ] **ghcr.io-Image ist privat** (privates Repo). Der VPS braucht `docker login ghcr.io`
+- [x] **ghcr.io-Image ist privat** (privates Repo). Der VPS braucht `docker login ghcr.io`
       mit einem PAT (nur `read:packages`). Alternativ Paket später öffentlich stellen.
 - [x] **Kein Code-/Secret-Scanning im privaten Repo** (kein GHAS): kein CodeQL-Workflow,
       Trivy-Ergebnis nicht als SARIF hochladen, sondern als Tabelle im Log und
       Build bei kritischen/hohen Funden abbrechen. Kein Branch-Schutz verfügbar.
-- [x] **Actions-Minuten** für private Repos begrenzt (2000/Monat frei): nur amd64 bauen (kein QEMU), Release nur auf Tag.
+- [x] **Actions-Minuten** für private Repos begrenzt (2000/Monat frei): nur amd64 bauen
+      (kein QEMU). Laut Umsetzungsauftrag Veröffentlichung auf `develop`/`main`
+      sowie Versionstags; die frühere Einschränkung „nur auf Tag“ ist damit ersetzt.
 - [x] **VPS-Architektur**: amd64.
 - [x] **Cloudflare**: SSE-Pfad nicht cachen (`Cache-Control: no-store`), Bild-URLs
       `private, no-store`; Upload-Limit 100 MB pro Request (Free-Plan) reicht.
 - [ ] **Einwilligung** der Kolleg:innen für die Fotos (Hinweis in README; Bilder nur im Quiz-Kontext).
+      Der README-Hinweis ist umgesetzt; tatsächliche Einwilligungen holt der Owner
+      vor dem ersten Einsatz ein, sie können nicht automatisiert bestätigt werden.
 - [x] **EXIF entfernen** beim Upload (GPS, Kamera, Datum) und Bilder auf max. ~2000 px verkleinern.
 
 ## Backlog
@@ -122,8 +126,8 @@ Priorität: **MVP** = erste spielbare Version für das Team-Event; **Später** =
 
 - [x] **Q-40** REST-API `/api/v1` mit `Authorization: Bearer <QUIZ_API_TOKEN>`, JSON, Token-Vergleich in konstanter Zeit.
 - [x] **Q-41** Endpunkte: Quiz (CRUD), Personen (CRUD, Bulk), Bilder (Upload multipart, Metadaten, Reihenfolge, Löschen), Sticker (CRUD), Spielsteuerung (start/next/reveal/skip/stop), Ergebnisse (lesen).
-- [ ] **Q-42** OpenAPI-Beschreibung im Repo + Beispiele mit `curl`.
-- [ ] **Q-43** Kleines CLI (`cmd/quizctl`): Ordner mit Bildern + `quiz.yaml` (Datei → Person, Text) in einem Schritt hochladen.
+- [x] **Q-42** OpenAPI-Beschreibung im Repo + Beispiele mit `curl`.
+- [x] **Q-43** Kleines CLI (`cmd/quizctl`): Ordner mit Bildern + `quiz.yaml` (Datei → Person, Text) in einem Schritt hochladen.
 
 - [x] **Q-38** Präsentationsansicht (Admin, für Bildschirmfreigabe): Bild groß, Begleittext, Countdown, Tipp-Zähler, nach Auflösung Name + Zwischenstand, am Ende Siegerehrung. Zeigt **nie** die Lösung vor der Auflösung.
 - [x] **Q-39** Moderationsansicht so gestalten, dass sie gefahrlos geteilt werden kann: Lösung standardmäßig verborgen, nur per bewusstem Klick kurz einblendbar (oder Moderation in eigenem Fenster).
@@ -133,7 +137,7 @@ Priorität: **MVP** = erste spielbare Version für das Team-Event; **Später** =
 - [x] **Q-50** Tests: Wertung, Zustandsautomat der Runde, API-Auth, Löschen (keine Restdaten).
 - [x] **Q-51** Lasttest: 30 gleichzeitige SSE-Clients + Tipps im selben Sekundenfenster.
 - [x] **Q-52** Sicherheits-Header (CSP, keine externen Schriften/CDNs), CSRF-Schutz für Admin-Formulare.
-- [ ] **Q-53** README: Betrieb auf VPS, ENV-Variablen, ghcr-Login, Cloudflare-Hinweise, Datenschutz-Hinweis.
+- [x] **Q-53** README: Betrieb auf VPS, ENV-Variablen, ghcr-Login, Cloudflare-Hinweise, Datenschutz-Hinweis.
 
 ### Epic 6 – Schutz vor Schummeln (MVP)
 
@@ -163,6 +167,13 @@ schreiben eigene Requests. Die Lösung ist erst nach der Auflösung öffentlich.
 **Nachweis**
 - [x] **Q-84** Automatisierter Test „kein Leak“: spielt eine Runde durch und durchsucht **alle** Antworten an Teilnehmende (HTML, JSON, SSE, Bild-Bytes/Metadaten) vor der Auflösung nach Name und ID der Lösung.
 - [x] **Q-85** Test: künftige Bild-URLs und Original-URLs liefern 403/404; Tipp-Antwort ist für richtig und falsch byte-gleich.
+
+Nachweispräzisierung zu Q-70/Q-84: E6 verlangt ausdrücklich die vollständige
+öffentliche Auswahlliste aller Namen. Der Leak-Test erlaubt ausschließlich diese
+unmarkierte, in allen Runden identische Liste; ihre Auswahl-Keys sind von internen
+Person-IDs unabhängig. Außerhalb dieser Liste dürfen Lösungsname und interne
+Lösungs-ID vor der Auflösung nirgends erscheinen, auch nicht im HTML, SSE oder
+in Bild-Metadaten. Die interne Lösungs-ID ist auch in der rohen Optionsliste verboten.
 
 ### Später
 

@@ -91,3 +91,10 @@ jobs:
           sbom: true
           provenance: true
           cache-from: type=gha
+      - name: Verify published image and platform
+        env:
+          IMAGE_TAG: ${{ steps.meta.outputs.version }}
+        run: |
+          docker buildx imagetools inspect "ghcr.io/${GITHUB_REPOSITORY}:${IMAGE_TAG}"
+          docker buildx imagetools inspect "ghcr.io/${GITHUB_REPOSITORY}:${IMAGE_TAG}" --raw \
+            | jq -e 'any(.manifests[]; .platform.os == "linux" and .platform.architecture == "amd64") and all(.manifests[]; (.platform.os == "linux" and .platform.architecture == "amd64") or (.platform.os == "unknown" and .platform.architecture == "unknown"))'

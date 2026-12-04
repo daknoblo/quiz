@@ -117,17 +117,23 @@ func (s *Server) allow(key string, max int, window time.Duration) bool {
 
 func (s *Server) auth(next http.Handler, api bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		status, message := 401, "Anmeldung erforderlich / authentication required"
+		if strings.Contains(r.URL.Path, "/images/") && (strings.HasSuffix(r.URL.Path, "/original") || strings.HasSuffix(r.URL.Path, "/thumbnail")) {
+			status, message = 404, "Bild nicht gefunden / image not found"
+		}
 		if api {
 			token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 			if !ok || !equalSecret(token, s.config.APIToken) {
-				w.Header().Set("WWW-Authenticate", "Bearer")
-				s.fail(w, problem(401, "API-Token erforderlich / API token required"))
+				if status == 401 {
+					w.Header().Set("WWW-Authenticate", "Bearer")
+				}
+				s.fail(w, problem(status, message))
 				return
 			}
 		} else {
 			session, ok := s.adminSession(r)
 			if !ok {
-				s.fail(w, problem(401, "Admin-Anmeldung erforderlich / admin login required"))
+				s.fail(w, problem(status, message))
 				return
 			}
 			if r.Method != "GET" && r.Method != "HEAD" &&

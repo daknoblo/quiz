@@ -1,0 +1,654 @@
+openapi: 3.0.3
+info:
+  title: quiz Admin API
+  version: 1.0.0
+  license:
+    name: Proprietary - all rights reserved
+    url: https://github.com/daknoblo/quiz/blob/develop/LICENSE
+  description: |
+    Vollständige administrative API. Das Bearer-Token niemals an Teilnehmende
+    weitergeben. Inhalte sind nach Quizstart unveränderlich; Steuerung, Titel,
+    Öffnungsstatus und Teilnehmerentfernung bleiben möglich.
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Quiz
+    description: Quiz-Metadaten und vollständiges Löschen
+  - name: Personen
+    description: Antwortpersonen je Quiz
+  - name: Bilder
+    description: Geschützte Bilder und ihre Metadaten
+  - name: Sticker
+    description: Serverseitig in das Spielbild gerenderte Smileys
+  - name: Spiel
+    description: Zustandsübergänge, Teilnehmende und Wertung
+paths:
+  /quizzes:
+    get:
+      tags: [Quiz]
+      operationId: listQuizzes
+      summary: Alle Quiz auflisten
+      responses:
+        "200":
+          description: Quiz-Metadaten (auch geschlossene Quiz)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/QuizMeta" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [Quiz]
+      operationId: createQuiz
+      summary: Geschlossenes Quiz in der Lobby anlegen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 120 }
+      responses:
+        "201": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    get:
+      tags: [Quiz]
+      operationId: getQuiz
+      summary: Quiz einschließlich administrativer Zuordnungen lesen
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      tags: [Quiz]
+      operationId: updateQuiz
+      summary: Quiz umbenennen oder öffnen/schließen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                title: { type: string, minLength: 1, maxLength: 120 }
+                open: { type: boolean }
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Quiz]
+      operationId: deleteQuiz
+      summary: Quiz und alle zugehörigen Datensätze und Dateien löschen
+      parameters:
+        - in: query
+          name: confirm
+          required: true
+          description: Muss exakt der Quiz-ID entsprechen.
+          schema: { $ref: "#/components/schemas/ID" }
+      responses:
+        "200":
+          description: Vollständig gelöscht
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted: { type: boolean, enum: [true] }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/persons:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    get:
+      tags: [Personen]
+      operationId: listPersons
+      summary: Personen des Quiz lesen
+      responses:
+        "200":
+          description: Personenliste
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Person" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [Personen]
+      operationId: createPerson
+      summary: Eine Person anlegen
+      requestBody: { $ref: "#/components/requestBodies/Name" }
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/persons/bulk:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    post:
+      tags: [Personen]
+      operationId: importPersons
+      summary: Mehrere Personen atomar hinzufügen (insgesamt maximal 200)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [names]
+              properties:
+                names:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items: { type: string, minLength: 1, maxLength: 80 }
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/persons/{person}:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+      - { $ref: "#/components/parameters/Person" }
+    get:
+      tags: [Personen]
+      operationId: getPerson
+      summary: Person lesen
+      responses:
+        "200":
+          description: Person
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Person" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      tags: [Personen]
+      operationId: renamePerson
+      summary: Person umbenennen
+      requestBody: { $ref: "#/components/requestBodies/Name" }
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Personen]
+      operationId: deletePerson
+      summary: Nicht mehr einem Bild zugeordnete Person löschen
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/images:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    get:
+      tags: [Bilder]
+      operationId: listImages
+      summary: Bildmetadaten in Spielreihenfolge lesen
+      responses:
+        "200":
+          description: Bilder
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Image" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [Bilder]
+      operationId: uploadImage
+      summary: JPEG/PNG/WebP hochladen und bereinigen
+      description: Maximal 12 MiB und 30 Megapixel; wird auf höchstens 2000 Pixel verkleinert und ohne Metadaten neu kodiert.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, person_id]
+              properties:
+                file: { type: string, format: binary }
+                person_id: { $ref: "#/components/schemas/ID" }
+                text: { type: string, maxLength: 2000 }
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/images/order:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    put:
+      tags: [Bilder]
+      operationId: reorderImages
+      summary: Vollständige Bildreihenfolge setzen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  uniqueItems: true
+                  description: Jede Bild-ID dieses Quiz genau einmal.
+                  items: { $ref: "#/components/schemas/ID" }
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/images/{image}:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+      - { $ref: "#/components/parameters/Image" }
+    get:
+      tags: [Bilder]
+      operationId: getImage
+      summary: Bildmetadaten lesen
+      responses:
+        "200":
+          description: Metadaten und Sticker
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Image" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      tags: [Bilder]
+      operationId: updateImage
+      summary: Lösungsperson und Begleittext setzen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [person_id, text]
+              properties:
+                person_id: { $ref: "#/components/schemas/ID" }
+                text: { type: string, maxLength: 2000 }
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Bilder]
+      operationId: deleteImage
+      summary: Bild samt Original, Vorschau, Spielbild und Stickern löschen
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/images/{image}/original:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+      - { $ref: "#/components/parameters/Image" }
+    get:
+      tags: [Bilder]
+      operationId: getOriginalImage
+      summary: Bereinigtes Admin-Original ohne Sticker lesen
+      responses:
+        "200": { $ref: "#/components/responses/PNG" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/images/{image}/thumbnail:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+      - { $ref: "#/components/parameters/Image" }
+    get:
+      tags: [Bilder]
+      operationId: getThumbnail
+      summary: Admin-Vorschau des bereinigten Originals lesen
+      responses:
+        "200": { $ref: "#/components/responses/PNG" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/images/{image}/stickers:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+      - { $ref: "#/components/parameters/Image" }
+    get:
+      tags: [Sticker]
+      operationId: listStickers
+      summary: Sticker in Zeichenreihenfolge lesen
+      responses:
+        "200":
+          description: Sticker
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Sticker" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [Sticker]
+      operationId: createSticker
+      summary: Sticker hinzufügen und Spielbild neu rendern
+      requestBody: { $ref: "#/components/requestBodies/Sticker" }
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      tags: [Sticker]
+      operationId: replaceStickers
+      summary: Alle Sticker ersetzen und Spielbild neu rendern
+      description: Erzeugt neue Sticker-IDs. Ein leeres Array entfernt alle Sticker.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [stickers]
+              properties:
+                stickers:
+                  type: array
+                  maxItems: 32
+                  items: { $ref: "#/components/schemas/StickerInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/images/{image}/stickers/{sticker}:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+      - { $ref: "#/components/parameters/Image" }
+      - { $ref: "#/components/parameters/Sticker" }
+    get:
+      tags: [Sticker]
+      operationId: getSticker
+      summary: Sticker lesen
+      responses:
+        "200":
+          description: Sticker
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Sticker" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      tags: [Sticker]
+      operationId: updateSticker
+      summary: Sticker ändern und Spielbild neu rendern
+      requestBody: { $ref: "#/components/requestBodies/Sticker" }
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Sticker]
+      operationId: deleteSticker
+      summary: Sticker löschen und Spielbild neu rendern
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/control/{action}:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+      - in: path
+        name: action
+        required: true
+        schema:
+          type: string
+          enum: [start, next, reveal, skip, stop]
+    post:
+      tags: [Spiel]
+      operationId: controlQuiz
+      summary: Server-Zustandsautomat steuern
+      description: |
+        start nur in der Lobby (mindestens zwei Personen und ein Bild).
+        reveal/skip nur während einer aktiven Runde. next nur nach reveal/skip;
+        nach der letzten Runde endet das Quiz. stop beendet endgültig; eine noch
+        aktive Runde wird ohne Wertung und ohne Lösungsfreigabe übersprungen.
+        Ungültige Übergänge liefern 409.
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/results:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    get:
+      tags: [Spiel]
+      operationId: getResults
+      summary: Rangliste der aufgelösten Runden lesen
+      description: Treffer absteigend, Punkte absteigend, Gesamtzeit richtiger Antworten aufsteigend.
+      responses:
+        "200":
+          description: Alle Teilnehmenden mit Rang und Wertung
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Standing" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/participants:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    get:
+      tags: [Spiel]
+      operationId: listParticipants
+      summary: Teilnehmer lesen (niemals Tokens)
+      responses:
+        "200":
+          description: Teilnehmerliste
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Participant" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/participants/{participant}:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+      - in: path
+        name: participant
+        required: true
+        schema: { $ref: "#/components/schemas/ID" }
+    delete:
+      tags: [Spiel]
+      operationId: removeParticipant
+      summary: Teilnahme samt Antworten/Punkten entfernen und Namen freigeben
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: QUIZ_API_TOKEN (mindestens 32 Bytes)
+  parameters:
+    Quiz:
+      in: path
+      name: quiz
+      required: true
+      schema: { $ref: "#/components/schemas/ID" }
+    Person:
+      in: path
+      name: person
+      required: true
+      schema: { $ref: "#/components/schemas/ID" }
+    Image:
+      in: path
+      name: image
+      required: true
+      schema: { $ref: "#/components/schemas/ID" }
+    Sticker:
+      in: path
+      name: sticker
+      required: true
+      schema: { $ref: "#/components/schemas/ID" }
+  requestBodies:
+    Name:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [name]
+            properties:
+              name:
+                type: string
+                minLength: 1
+                maxLength: 80
+                description: Buchstaben/Ziffern, Leerzeichen oder .'-_(); eindeutig ohne Beachtung der Großschreibung.
+    Sticker:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/StickerInput" }
+  responses:
+    Error:
+      description: |
+        JSON-Fehler. 400 ungültige Daten; 401 fehlendes/ungültiges Token;
+        403 unzulässig; 404 Ressource fehlt; 409 Konflikt, doppelte Namen,
+        gesperrte Inhalte oder ungültiger Zustandsübergang; 413 Upload zu groß;
+        429 Rate-Limit; 500 interner Fehler (Details nur im Server-Log).
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: { type: string }
+    Quiz:
+      description: Aktueller administrativer Quiz-Zustand (enthält Lösungen)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Quiz" }
+    PNG:
+      description: Bereinigtes PNG, private/no-store, nur administrativ
+      content:
+        image/png:
+          schema: { type: string, format: binary }
+  schemas:
+    ID:
+      type: string
+      pattern: "^[0-9a-f]{48}$"
+      minLength: 48
+      maxLength: 48
+      description: Zufällige opake 192-Bit-ID, niemals Original-Dateiname.
+    QuizMeta:
+      type: object
+      required: [id, title, open, phase]
+      properties:
+        id: { $ref: "#/components/schemas/ID" }
+        title: { type: string }
+        open: { type: boolean }
+        phase: { type: string, enum: [lobby, question, revealed, skipped, finished] }
+        current_round: { $ref: "#/components/schemas/ID" }
+    Quiz:
+      allOf:
+        - { $ref: "#/components/schemas/QuizMeta" }
+        - type: object
+          required: [persons, images, participants, rounds]
+          properties:
+            persons:
+              type: array
+              items: { $ref: "#/components/schemas/Person" }
+            images:
+              type: array
+              items: { $ref: "#/components/schemas/Image" }
+            participants:
+              type: array
+              items: { $ref: "#/components/schemas/Participant" }
+            rounds:
+              type: array
+              items: { $ref: "#/components/schemas/Round" }
+    Person:
+      type: object
+      required: [id, name, choice]
+      properties:
+        id: { $ref: "#/components/schemas/ID" }
+        name: { type: string }
+        choice:
+          type: string
+          description: Von der internen Person-ID unabhängiger öffentlicher Auswahl-Key.
+    Image:
+      type: object
+      required: [id, person_id, text, order, stickers, name_warning]
+      properties:
+        id: { $ref: "#/components/schemas/ID" }
+        person_id: { $ref: "#/components/schemas/ID" }
+        text: { type: string }
+        order: { type: integer, minimum: 0 }
+        name_warning: { type: boolean, description: Begleittext enthält einen Namensteil der Lösung. }
+        stickers:
+          type: array
+          items: { $ref: "#/components/schemas/Sticker" }
+    StickerInput:
+      type: object
+      additionalProperties: false
+      required: [kind, x, y, size]
+      properties:
+        id: { type: string, description: Optional; bei vollständigem Ersetzen ignoriert. }
+        kind: { type: string, enum: [smile, cool, neutral] }
+        x: { type: number, minimum: 0, maximum: 1, description: Relativer Mittelpunkt horizontal. }
+        y: { type: number, minimum: 0, maximum: 1, description: Relativer Mittelpunkt vertikal. }
+        size: { type: number, minimum: 0.03, maximum: 1, description: Durchmesser relativ zur kürzeren Bildkante. }
+    Sticker:
+      allOf:
+        - { $ref: "#/components/schemas/StickerInput" }
+        - type: object
+          required: [id]
+    Participant:
+      type: object
+      required: [id, name]
+      properties:
+        id: { $ref: "#/components/schemas/ID" }
+        name: { type: string }
+    Round:
+      type: object
+      required: [id, image_id, status, started_at, answers]
+      properties:
+        id: { $ref: "#/components/schemas/ID" }
+        image_id: { $ref: "#/components/schemas/ID" }
+        status: { type: string, enum: [question, revealed, skipped] }
+        started_at: { type: integer, format: int64, description: Unixzeit in Millisekunden. }
+        answers:
+          type: array
+          items:
+            type: object
+            required: [participant_id, person_id, elapsed_ms]
+            properties:
+              participant_id: { $ref: "#/components/schemas/ID" }
+              person_id: { $ref: "#/components/schemas/ID" }
+              elapsed_ms: { type: integer, format: int64, minimum: 0 }
+    Standing:
+      type: object
+      required: [rank, participant_id, name, points, hits, time_ms]
+      properties:
+        rank: { type: integer, minimum: 1 }
+        participant_id: { $ref: "#/components/schemas/ID" }
+        name: { type: string }
+        points: { type: integer, minimum: 0 }
+        hits: { type: integer, minimum: 0 }
+        time_ms: { type: integer, format: int64, minimum: 0 }
