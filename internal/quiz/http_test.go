@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
 	"io"
 	"log/slog"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"net/http/cookiejar"
@@ -36,6 +38,37 @@ func testClient(t *testing.T) *http.Client {
 		t.Fatal(err)
 	}
 	return &http.Client{Jar: jar, Timeout: 5 * time.Second}
+}
+
+func TestPublicHeaderAndTabUseEmbeddedLogo(t *testing.T) {
+	f := newFixture(t)
+	guest := testClient(t)
+	for _, path := range []string{"/", "/admin", "/play/" + f.quiz.ID} {
+		page := f.request(guest, "GET", path, nil, nil, http.StatusOK)
+		if !bytes.Contains(page, []byte(`rel="icon" href="/assets/logo.svg" type="image/svg+xml"`)) ||
+			!bytes.Contains(page, []byte(`class="brand-logo" src="/assets/logo.svg"`)) {
+			t.Fatalf("%s does not use the logo in both the header and browser tab", path)
+		}
+	}
+	response, err := guest.Get(f.http.URL + "/assets/logo.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	mediaType, _, err := mime.ParseMediaType(response.Header.Get("Content-Type"))
+	if err != nil || mediaType != "image/svg+xml" || response.StatusCode != http.StatusOK {
+		t.Fatalf("logo is not served as a public SVG image: status=%d type=%q error=%v", response.StatusCode, mediaType, err)
+	}
+	var logo struct {
+		XMLName xml.Name
+		ViewBox string `xml:"viewBox,attr"`
+	}
+	if err := xml.NewDecoder(response.Body).Decode(&logo); err != nil {
+		t.Fatal(err)
+	}
+	if logo.XMLName.Space != "http://www.w3.org/2000/svg" || logo.XMLName.Local != "svg" || logo.ViewBox == "" {
+		t.Fatalf("logo is not a scalable SVG: %+v", logo)
+	}
 }
 
 func newFixture(t *testing.T) *fixture {

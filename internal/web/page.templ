@@ -9,6 +9,7 @@ templ Page(lang, mode, qid string) {
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>quiz · { tr(lang, "Bilderrätsel fürs Team", "Picture quiz for your team") }</title>
+			<link rel="icon" href="/assets/logo.svg" type="image/svg+xml" sizes="any"/>
 			<script src="/assets/theme.js"></script>
 			<link rel="stylesheet" href="/assets/app.css"/>
 			<script src="/assets/app.js" defer></script>
@@ -18,7 +19,10 @@ templ Page(lang, mode, qid string) {
 		</head>
 		<body data-mode={ mode } data-quiz={ qid }>
 			<header class="site-header">
-				<a class="brand" href="/">quiz<span> / { tr(lang, "Wer ist das?", "Who is it?") }</span></a>
+				<a class="brand" href="/">
+					<img class="brand-logo" src="/assets/logo.svg" width="40" height="40" alt=""/>
+					<span class="brand-text">quiz<span class="brand-tagline"> / { tr(lang, "Wer ist das?", "Who is it?") }</span></span>
+				</a>
 				<nav aria-label={ tr(lang, "Hauptnavigation", "Main navigation") }>
 					<button class="subtle" data-language="de" aria-label="Deutsch" title="Deutsch">🇩🇪</button>
 					<button class="subtle" data-language="en" aria-label="English" title="English">🇬🇧</button>

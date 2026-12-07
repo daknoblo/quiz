@@ -80,7 +80,7 @@ func TestNoSolutionLeakAcrossParticipantResponses(t *testing.T) {
 	player := f.openAndJoin("Player")
 	f.control("start")
 	for _, path := range []string{"/", "/play/" + f.quiz.ID, "/public/quizzes",
-		"/assets/app.js", "/assets/app.css", "/assets/theme.js"} {
+		"/assets/app.js", "/assets/app.css", "/assets/theme.js", "/assets/logo.svg"} {
 		resp, err := player.Get(f.http.URL + path)
 		if err != nil {
 			t.Fatal(err)

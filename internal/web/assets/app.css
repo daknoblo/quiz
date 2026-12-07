@@ -77,8 +77,10 @@ h1 { font-size: clamp(1.75rem, 4vw, 3rem); line-height: 1.15; margin: 8px 0 20px
 h2 { font-size: 1.3rem; line-height: 1.25; }
 p { margin: 8px 0 16px; }
 .site-header { padding: 20px 32px; border-bottom: 1px solid var(--cp-border); display: flex; justify-content: space-between; gap: 12px; align-items: center; }
-.brand { color: var(--cp-text); font-size: 1.5rem; font-weight: 750; text-decoration: none; }
-.brand span { color: var(--cp-text-muted); font-weight: 400; font-size: 1rem; }
+.brand { display: inline-flex; align-items: center; gap: 12px; flex-shrink: 0; color: var(--cp-text); font-size: 1.5rem; font-weight: 750; text-decoration: none; }
+.brand-logo { display: block; width: 40px; height: 40px; flex-shrink: 0; }
+.brand-text { white-space: nowrap; }
+.brand-tagline { color: var(--cp-text-muted); font-weight: 400; font-size: 1rem; }
 nav, .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .row input:not([type="checkbox"]) { flex: 1; min-width: 120px; }
 .spread { justify-content: space-between; }
@@ -243,7 +245,7 @@ code { font-family: Consolas, "Courier New", Courier, monospace; }
 @media (max-width: 600px) {
   main { padding: 20px 16px; }
   .site-header { padding: 16px; }
-  .brand span { display: none; }
+  .brand-tagline { display: none; }
   .card { padding: 16px; }
   .hero { padding: 24px 0 32px; }
   .game-heading { gap: 8px; }
