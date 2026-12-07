@@ -75,6 +75,10 @@ Admin-Sessions werden absichtlich nicht zwischen mehreren Prozessen geteilt.
 
 ## Ein Quiz durchführen
 
+Die Startseite aktualisiert geöffnete Quiz und Teilnehmerzahlen alle fünf
+Sekunden im Hintergrund, ohne Seitenreload. Beim Zurückkehren in den Tab wird
+die Liste sofort aktualisiert.
+
 1. Oben rechts **Admin** öffnen und mit `QUIZ_ADMIN_PASSWORD` anmelden.
 2. Quiz anlegen und oben **Quiz-PIN** sowie **Bonus-Sekunden pro Bild** einstellen.
    Personen zeilenweise hinzufügen: Sie erscheinen direkt als Einträge in

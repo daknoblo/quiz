@@ -32,10 +32,7 @@ templ Page(lang, mode, qid string) {
 						<p>{ tr(lang, "Quiz auswählen, Namen eingeben und gemeinsam rätseln.", "Choose a quiz, enter your name and play together.") }</p>
 					</section>
 					<section aria-labelledby="open-title">
-						<div class="row spread">
-							<h2 id="open-title">{ tr(lang, "Geöffnete Quiz", "Open quizzes") }</h2>
-							<button id="refresh-quizzes" class="secondary">{ tr(lang, "Aktualisieren", "Refresh") }</button>
-						</div>
+						<h2 id="open-title">{ tr(lang, "Geöffnete Quiz", "Open quizzes") }</h2>
 						<div id="quiz-list" class="grid"><p>{ tr(lang, "Lädt …", "Loading …") }</p></div>
 					</section>
 				} else if mode == "admin" {

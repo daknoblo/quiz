@@ -115,7 +115,7 @@ Priorität: **MVP** = erste spielbare Version für das Team-Event; **Später** =
 
 ### Epic 3 – Spielablauf (MVP)
 
-- [x] **Q-30** Nur geöffnete Quiz → Namen/PIN eingeben → „Zum Quiz“ → synchronisierte Lobby bis zur Moderator-Freigabe. Später Beitretende warten bis zur nächsten Freigabe. QR-Codes auf den Übersichten vergrößerbar, als PNG kopierbar/speicherbar; PIN nur in administrativen Einladungen.
+- [x] **Q-30** Automatisch aktualisierte Startseite mit geöffneten Quiz (alle fünf Sekunden, ohne Seitenreload) → Namen/PIN eingeben → „Zum Quiz“ → synchronisierte Lobby bis zur Moderator-Freigabe. Später Beitretende warten bis zur nächsten Freigabe. QR-Codes auf den Übersichten vergrößerbar, als PNG kopierbar/speicherbar; PIN nur für autorisierte Einladungen.
 - [x] **Q-31** Teilnehmer-Token im Cookie; Wiedereinstieg nach Reload in den aktuellen Zustand.
 - [x] **Q-32** Moderationsansicht: Start, nächste Runde, Auflösen, Skip, Stopp; Anzeige „x von y haben getippt“.
 - [x] **Q-33** Rundenansicht Teilnehmer: Bild + Begleittext als Sprechblasen-Zitat, Namensliste mit Suche und hervorgehobenem eigenen Tipp, Tipp bis zur Auflösung änderbar, runder Countdown mit konfigurierter Bonuszeit, Tipp-Zähler zwischen Titel und Uhr über dem Bild, grüner/roter Sync-Status. Keine Steuerelemente für den Ablauf.

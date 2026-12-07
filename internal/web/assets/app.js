@@ -45,6 +45,7 @@
   };
   const quizCard = (q, action, href, withPIN = false) => {
     const card = node("article", undefined, "card quiz-card");
+    card.dataset.quiz = q.id;
     const details = node("div", undefined, "quiz-card-details");
     details.append(node("h2", q.title));
     details.append(node("p", Number.isInteger(q.image_count)
@@ -124,13 +125,33 @@
   const mode = document.body.dataset.mode;
   const qid = document.body.dataset.quiz;
   if (mode === "home") {
+    let refreshing = false, previous;
     const refresh = async () => {
-      const quizzes = await request("/public/quizzes");
-      const cards = quizzes.map((q) => quizCard(q, t("Mitspielen →", "Join →"), q.join_url || `/play/${q.id}`, q.can_share_pin));
-      $("quiz-list").replaceChildren(...(cards.length ? cards : [node("p", t("Noch kein Quiz geöffnet. Der Admin gibt es hier frei.", "No quiz is open yet. Your host will open one here."), "muted")]));
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        const quizzes = await request("/public/quizzes");
+        clearError();
+        const snapshot = JSON.stringify(quizzes);
+        if (snapshot === previous || $("qr-dialog").open) return;
+        const focused = document.activeElement;
+        const focusedQuiz = focused?.closest(".quiz-card")?.dataset.quiz;
+        const focusClass = focused?.classList.contains("qr-trigger") ? "qr-trigger" : "quiz-action";
+        const cards = quizzes.map((q) => quizCard(q, t("Mitspielen →", "Join →"), q.join_url || `/play/${q.id}`, q.can_share_pin));
+        $("quiz-list").replaceChildren(...(cards.length ? cards : [node("p", t("Noch kein Quiz geöffnet. Der Admin gibt es hier frei.", "No quiz is open yet. Your host will open one here."), "muted")]));
+        previous = snapshot;
+        cards.find((card) => card.dataset.quiz === focusedQuiz)?.querySelector("." + focusClass)?.focus({ preventScroll: true });
+      } catch (err) {
+        error(err);
+      } finally {
+        refreshing = false;
+      }
     };
-    $("refresh-quizzes").addEventListener("click", run(refresh));
-    run(refresh)();
+    refresh();
+    setInterval(() => { if (!document.hidden) refresh(); }, 5000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+    window.addEventListener("pageshow", (event) => { if (event.persisted) refresh(); });
+    $("qr-dialog").addEventListener("close", refresh);
     return;
   }
   if (!["play", "moderate"].includes(mode)) return;
