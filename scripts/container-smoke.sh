@@ -91,8 +91,8 @@ smoke() (
     curl -fsS --retry 30 --retry-connrefused --retry-delay 1 --retry-max-time 60 \
       "$url/healthz" | jq -e '.status == "ok"'
     docker exec "$container" /container-init -healthcheck
-    docker top "$container" -eo uid,gid,args | awk '
-      NR == 2 { if ($1 != 65532 || $2 != 65532 || $3 != "/app/quiz" || NF != 3) exit 1 }
+    docker top "$container" -eo pid,uid,gid,args | awk '
+      NR == 2 { if ($2 != 65532 || $3 != 65532 || $4 != "/app/quiz" || NF != 4) exit 1 }
       END { if (NR != 2) exit 1 }'
   }
   stop() {
@@ -194,8 +194,8 @@ nonroot() (
     curl -fsS --retry 30 --retry-connrefused --retry-delay 1 --retry-max-time 60 \
       "$url/healthz" | jq -e '.status == "ok"'
     docker exec "$container" /container-init -healthcheck
-    docker top "$container" -eo uid,gid,args | awk '
-      NR == 2 { if ($1 != 12345 || $2 != 12345 || $3 != "/app/quiz" || NF != 3) exit 1 }
+    docker top "$container" -eo pid,uid,gid,args | awk '
+      NR == 2 { if ($2 != 12345 || $3 != 12345 || $4 != "/app/quiz" || NF != 4) exit 1 }
       END { if (NR != 2) exit 1 }'
     docker stop "$container"
     test "$(docker inspect -f '{{.State.ExitCode}}' "$container")" = 0
