@@ -15,6 +15,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -122,13 +123,18 @@ func sourceJPEG(t *testing.T, metadata string) []byte {
 
 func (f *fixture) upload(person Person, text string) {
 	f.t.Helper()
+	f.uploadData(person, text, sourceJPEG(f.t, person.Name+" "+person.ID+" embedded EXIF preview GPS"))
+}
+
+func (f *fixture) uploadData(person Person, text string, raw []byte) {
+	f.t.Helper()
 	var b bytes.Buffer
 	form := multipart.NewWriter(&b)
 	file, err := form.CreateFormFile("file", person.Name+".jpg")
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	_, _ = file.Write(sourceJPEG(f.t, person.Name+" "+person.ID+" embedded EXIF preview GPS"))
+	_, _ = file.Write(raw)
 	_ = form.WriteField("person_id", person.ID)
 	_ = form.WriteField("text", text)
 	if err := form.Close(); err != nil {
@@ -151,6 +157,17 @@ func (f *fixture) upload(person Person, text string) {
 	}
 	if err := json.Unmarshal(data, &f.quiz); err != nil {
 		f.t.Fatal(err)
+	}
+}
+
+func TestMaximumUploadWithoutTemporaryDirectory(t *testing.T) {
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "unavailable"))
+	f := newFixture(t)
+	data := make([]byte, MaxUpload)
+	copy(data, sourceJPEG(t, "maximum upload"))
+	f.uploadData(f.quiz.Persons[0], "No temporary files", data)
+	if len(f.quiz.Images) != 1 {
+		t.Fatalf("got %d images, want 1", len(f.quiz.Images))
 	}
 }
 
