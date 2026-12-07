@@ -9,7 +9,7 @@ import (
 
 func (s *Server) page(mode string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if mode == "moderate" || mode == "present" {
+		if mode == "moderate" {
 			s.mu.Lock()
 			_, ok := s.adminSession(r)
 			s.mu.Unlock()

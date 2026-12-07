@@ -20,7 +20,7 @@ templ Page(lang, mode, qid string) {
 				<nav aria-label={ tr(lang, "Hauptnavigation", "Main navigation") }>
 					<button class="subtle" data-language="de" aria-label="Deutsch" title="Deutsch">🇩🇪</button>
 					<button class="subtle" data-language="en" aria-label="English" title="English">🇬🇧</button>
-					<a href="/admin">Admin</a>
+					<a class="subtle nav-button" href="/admin">Admin</a>
 				</nav>
 			</header>
 			<main>
@@ -50,49 +50,82 @@ templ Page(lang, mode, qid string) {
 }
 
 templ Game(lang, mode, qid string) {
-	<section id="join-panel" class="card narrow" hidden>
-		<h1>{ tr(lang, "Mitspielen", "Join the game") }</h1>
-		<form id="join-form">
-			<label for="player-name">{ tr(lang, "Dein Name (eindeutig, max. 40 Zeichen)", "Your name (unique, max. 40 characters)") }</label>
-			<input id="player-name" name="name" maxlength="40" autocomplete="nickname" required/>
-			<button>{ tr(lang, "Beitreten", "Join") }</button>
-		</form>
-		<p class="muted">{ tr(lang, "Für den Wiedereinstieg denselben Browser verwenden. Ein verlorener Name kann nur vom Admin zurückgesetzt werden.", "Use the same browser to reconnect. Only the admin can reset a lost name.") }</p>
-	</section>
 	<section id="game-panel" class={ "game", mode } hidden>
-		<div class="row spread">
-			<div><p id="round-label" class="eyebrow"></p><h1 id="game-title"></h1></div>
-			<div class="live-status"><p id="connection" role="status"></p><strong id="countdown" aria-live="off"></strong></div>
-		</div>
+		<header class="game-heading">
+			<div class="quiz-heading">
+				<p id="round-label" class="eyebrow"></p><h1 id="game-title"></h1>
+				<button id="show-overview" class="secondary" hidden>{ tr(lang, "Quiz-Übersicht", "Quiz overview") }</button>
+			</div>
+			<p id="guess-count" class="guess-stat" role="status" hidden></p>
+			<div class="live-status">
+				<p id="connection" class="sync-badge" role="status"></p>
+				<div id="timer" class="timer" hidden><strong id="countdown" aria-live="off"></strong></div>
+				<small id="timer-caption" hidden></small>
+			</div>
+		</header>
 		if mode == "moderate" {
 			<section class="card controls" aria-label={ tr(lang, "Moderation", "Moderation") }>
+				<strong class="moderator-label">{ tr(lang, "Moderation · keine gewertete Teilnahme", "Moderator · not participating in scoring") }</strong>
 				<button data-control="start">{ tr(lang, "Start", "Start") }</button>
 				<button data-control="reveal">{ tr(lang, "Auflösen", "Reveal") }</button>
 				<button data-control="next">{ tr(lang, "Nächste Runde", "Next round") }</button>
 				<button data-control="skip" class="secondary">{ tr(lang, "Überspringen", "Skip") }</button>
 				<button data-control="stop" class="danger">{ tr(lang, "Beenden", "Stop") }</button>
-				<a href={ "/present/" + qid } target="_blank" rel="noopener">{ tr(lang, "Präsentation öffnen ↗", "Open presentation ↗") }</a>
 				<a href={ "/admin/quizzes/" + qid } target="_blank" rel="noopener">{ tr(lang, "Verwaltung (separates Fenster) ↗", "Manage (separate window) ↗") }</a>
-				<p class="muted">{ tr(lang, "Die Lösung bleibt hier bis zur Auflösung verborgen. Verwaltung und Originalbilder nur in einem separaten, nicht geteilten Fenster öffnen.", "The solution stays hidden here until reveal. Open management and original images only in a separate, unshared window.") }</p>
 			</section>
 		}
-		<div id="lobby" class="card">
-			<h2>{ tr(lang, "Warte auf Start", "Waiting for the host") }</h2>
-			<ul id="players" class="chips"></ul>
-		</div>
-		<section id="round-panel" hidden>
-			<div class="photo-frame"><img id="game-image" alt={ tr(lang, "Rätselbild", "Quiz image") }/></div>
-			<p id="companion" class="companion"></p>
-			<div class="row spread"><strong id="guess-count" role="status"></strong><p id="answer-status" role="status"></p></div>
-			<div id="reveal-panel" class="card reveal" hidden><h2 id="solution"></h2><p id="correctness"></p></div>
+		<section id="quiz-overview" class="card">
+			<div class="overview-grid">
+				<div>
+					<p class="eyebrow">{ tr(lang, "Dein Quiz auf einen Blick", "Your quiz at a glance") }</p>
+					<h2>{ tr(lang, "Bereit für das Bilderrätsel?", "Ready for the picture quiz?") }</h2>
+					<dl class="quiz-stats">
+						<div><dt>{ tr(lang, "Bilder", "Pictures") }</dt><dd id="overview-images"></dd></div>
+						<div><dt>{ tr(lang, "Personen zur Auswahl", "People to choose from") }</dt><dd id="overview-persons"></dd></div>
+						<div><dt>{ tr(lang, "Teilnehmende", "Participants") }</dt><dd id="overview-players"></dd></div>
+					</dl>
+					<p id="overview-phase" class="muted"></p>
+				</div>
+				<figure class="share-qr">
+					<img src={ "/public/quizzes/" + qid + "/qr" } width="160" height="160" alt={ tr(lang, "QR-Code zum Beitrittslink dieses Quiz", "QR code for this quiz's join link") }/>
+					<figcaption>{ tr(lang, "Scannen & mitspielen", "Scan & join") }</figcaption>
+					<a href={ "/play/" + qid }>{ tr(lang, "Teilnahmelink", "Join link") }</a>
+				</figure>
+			</div>
+			<section class="rules">
+				<h3>{ tr(lang, "So sammelst du Punkte", "How scoring works") }</h3>
+				<p>{ tr(lang, "Richtig geraten: 1000 Punkte plus bis zu 500 Zeitbonus. Der Bonus sinkt innerhalb von 60 Sekunden auf 0.", "Correct guess: 1000 points plus up to 500 speed bonus. The bonus decreases to 0 over 60 seconds.") }</p>
+				<p>{ tr(lang, "Zuerst zählen mehr Treffer, dann mehr Punkte, dann die kürzere Gesamtzeit richtiger Tipps. Falsche oder verpasste Tipps geben 0 Punkte.", "More correct guesses come first, then more points, then less total time on correct guesses. Incorrect or missed guesses score 0.") }</p>
+				<p>{ tr(lang, "Du kannst deinen Tipp bis zur Auflösung ändern, auch nach Ablauf der Uhr. Es zählt die Serverzeit deines letzten Tipps.", "Change your guess until reveal, even after the timer expires. The server time of your last guess counts.") }</p>
+			</section>
 			if mode == "play" {
-				<div id="answer-panel">
-					<label for="person-filter">{ tr(lang, "Wer ist auf dem Foto?", "Who is in the photo?") }</label>
-					<input type="search" id="person-filter" placeholder={ tr(lang, "Namen suchen …", "Search names …") } autocomplete="off"/>
-					<div id="choices" class="choices"></div>
-					<p class="muted">{ tr(lang, "Tipps bis zur Auflösung änderbar. Nach 60 Sekunden weiterhin möglich, aber ohne Zeitbonus.", "Change your guess until reveal. Guesses remain possible after 60 seconds, without a speed bonus.") }</p>
+				<div id="join-panel" class="join-panel" hidden>
+					<form id="join-form">
+						<label for="player-name">{ tr(lang, "Dein Spielername (eindeutig, max. 40 Zeichen)", "Your player name (unique, max. 40 characters)") }</label>
+						<input id="player-name" name="name" maxlength="40" autocomplete="nickname" required/>
+						<button>{ tr(lang, "Beitreten", "Join") }</button>
+					</form>
+					<p class="muted">{ tr(lang, "Für den Wiedereinstieg denselben Browser verwenden. Der Moderator kann einen verlorenen Namen zurücksetzen.", "Use the same browser to reconnect. The moderator can reset a lost name.") }</p>
+				</div>
+				<div id="entry-actions" hidden>
+					<p id="joined-as" class="joined-as"></p>
+					<button id="enter-quiz">{ tr(lang, "Zum Quiz →", "Enter quiz →") }</button>
 				</div>
 			}
+			<p id="lobby-status" class="notice" hidden>{ tr(lang, "Warte auf den Start durch den Moderator.", "Waiting for the moderator to start.") }</p>
+			<ul id="players" class="chips"></ul>
+		</section>
+		<section id="round-panel" hidden>
+			<div class="photo-frame"><img id="game-image" alt={ tr(lang, "Rätselbild", "Quiz image") }/></div>
+			<blockquote id="companion" class="companion" hidden></blockquote>
+			<div id="reveal-panel" class="card reveal" hidden><h2 id="solution"></h2><p id="correctness"></p></div>
+			<div id="answer-panel">
+				<label for="person-filter">{ tr(lang, "Wer ist auf dem Foto?", "Who is in the photo?") }</label>
+				<input type="search" id="person-filter" placeholder={ tr(lang, "Namen suchen …", "Search names …") } autocomplete="off"/>
+				<div id="answer-status" class="selected-answer" role="status"></div>
+				<div id="choices" class="choices"></div>
+				<p class="muted">{ tr(lang, "Tipps bis zur Auflösung änderbar. Nach 60 Sekunden weiterhin möglich, aber ohne Zeitbonus.", "Change your guess until reveal. Guesses remain possible after 60 seconds, without a speed bonus.") }</p>
+			</div>
 		</section>
 		<p id="phase-message" class="notice" hidden></p>
 		<section id="score-panel" hidden>
@@ -119,7 +152,7 @@ templ Admin(lang, qid string) {
 	</section>
 	<div id="admin-shell" hidden>
 		<div class="row spread"><h1>{ tr(lang, "Quiz-Verwaltung", "Quiz management") }</h1><button id="logout" class="secondary">{ tr(lang, "Abmelden", "Log out") }</button></div>
-		<p class="notice">{ tr(lang, "Achtung: Diese Verwaltung zeigt Lösungen und Originalbilder. Für die Bildschirmfreigabe ausschließlich Moderation oder Präsentation verwenden.", "Warning: management shows solutions and original images. Share only the moderation or presentation window.") }</p>
+		<p class="notice">{ tr(lang, "Achtung: Diese Verwaltung zeigt Lösungen und Originalbilder. Für die Bildschirmfreigabe ausschließlich die Moderation verwenden.", "Warning: management shows solutions and original images. Share only the moderation window.") }</p>
 		if qid == "" {
 			<form id="create-quiz" class="card row">
 				<label for="quiz-title">{ tr(lang, "Neues Quiz", "New quiz") }</label>
@@ -138,10 +171,13 @@ templ Admin(lang, qid string) {
 				</form>
 				<div class="row">
 					<a class="button" href={ "/moderate/" + qid } target="_blank" rel="noopener">{ tr(lang, "Moderation ↗", "Moderation ↗") }</a>
-					<a href={ "/present/" + qid } target="_blank" rel="noopener">{ tr(lang, "Präsentation ↗", "Presentation ↗") }</a>
 					<a href={ "/play/" + qid } target="_blank" rel="noopener">{ tr(lang, "Teilnahmelink ↗", "Join link ↗") }</a>
 					<button id="delete-quiz" class="danger">{ tr(lang, "Quiz vollständig löschen", "Delete quiz and all data") }</button>
 				</div>
+				<figure class="share-qr">
+					<img src={ "/public/quizzes/" + qid + "/qr" } width="144" height="144" alt={ tr(lang, "QR-Code zum Beitreten", "QR code to join") }/>
+					<figcaption>{ tr(lang, "Teilnahmelink teilen oder QR-Code scannen", "Share the join link or scan the QR code") }</figcaption>
+				</figure>
 			</section>
 			<p id="content-lock" class="notice" hidden>{ tr(lang, "Quiz gestartet: Personen, Bilder und Sticker sind eingefroren.", "Quiz started: people, images and stickers are locked.") }</p>
 			<section class="card">

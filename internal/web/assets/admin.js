@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  const { t, $, node, error, clearError, run, request, button, link } = window.QuizUI;
+  const { t, $, node, error, clearError, run, request, button, link, quizCard } = window.QuizUI;
   const qid = document.body.dataset.quiz;
   const base = `/admin/api/quizzes/${qid}`;
   let csrf, quiz, dragging, editor;
@@ -21,12 +21,7 @@
   const refresh = async () => {
     if (!qid) {
       const quizzes = await api("/admin/api/quizzes");
-      $("admin-list").replaceChildren(...quizzes.map((q) => {
-        const card = node("article", undefined, "card");
-        card.append(node("h2", q.title), node("p", q.open ? t("Geöffnet", "Open") : t("Geschlossen", "Closed"), "muted"),
-          link(t("Verwalten →", "Manage →"), `/admin/quizzes/${q.id}`, "button"));
-        return card;
-      }));
+      $("admin-list").replaceChildren(...quizzes.map((q) => quizCard(q, t("Verwalten →", "Manage →"), `/admin/quizzes/${q.id}`)));
       return;
     }
     quiz = await api(base);

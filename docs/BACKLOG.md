@@ -1,6 +1,6 @@
 # Backlog – quiz
 
-Stand: 2026-12-04 · Status: MVP umgesetzt; Betrieb/Einwilligung durch Owner
+Stand: 2026-12-07 · Status: MVP inklusive UI-/Beitrittsüberarbeitung umgesetzt; Betrieb/Einwilligung durch Owner
 
 ## Ziel
 
@@ -29,7 +29,7 @@ dem eigenen VPS hinter Cloudflare.
 | E9 | Wertung | Zuerst zählt richtig/falsch, dann Tempo (siehe Wertungsregel). |
 | E10 | Begleittext und Auflösung | Begleittext erscheint direkt mit dem Bild. Nach der Auflösung: richtiger Name und Zwischenstand. |
 | E10a | Zugang zum Quiz | Startseite zeigt nur Quiz, die der Admin **geöffnet** hat. Späteres Beitreten erlaubt; verpasste Runden zählen 0. |
-| E10b | Präsentation | Admin teilt seinen Bildschirm → **Präsentationsansicht gehört ins MVP**. |
+| E10b | Bildschirmfreigabe | Owner-Änderung 2026-12-07: separate Präsentationsansicht entfernt; Moderation = normale Quizansicht plus Steuerung, ohne eigene gewertete Tipps und ohne vorzeitige Lösungshinweise. |
 | E11 | Live-Anzeige | Teilnehmende sehen, wie viele schon getippt haben. |
 | E12 | Geräte | Primär Laptop/Desktop, mobil muss funktionieren (responsive). |
 | E13 | Datenschutz | Quiz löschen löscht **alle** zugehörigen Daten: Bilder, Texte, Personen, Teilnehmer, Antworten. |
@@ -113,10 +113,10 @@ Priorität: **MVP** = erste spielbare Version für das Team-Event; **Später** =
 
 ### Epic 3 – Spielablauf (MVP)
 
-- [x] **Q-30** Startseite: nur geöffnete Quiz → Namen eingeben → Lobby („Warte auf Start“, Liste der Mitspielenden). Beitritt auch während des Spiels (Einstieg in die aktuelle Runde).
+- [x] **Q-30** Startseite: nur geöffnete Quiz → Namen eingeben → Quiz-Übersicht mit Bild-/Personen-/Teilnehmerzahl und Wertungsregeln → ausdrücklich „Zum Quiz“. Beitritt auch während des Spiels (Einstieg in die aktuelle Runde). Teilnahmelink und lokal generierter QR-Code auf den Übersichten.
 - [x] **Q-31** Teilnehmer-Token im Cookie; Wiedereinstieg nach Reload in den aktuellen Zustand.
 - [x] **Q-32** Moderationsansicht: Start, nächste Runde, Auflösen, Skip, Stopp; Anzeige „x von y haben getippt“.
-- [x] **Q-33** Rundenansicht Teilnehmende: Bild + Begleittext, Namensliste mit Suche, Tipp bis zur Auflösung änderbar, 60-s-Info-Countdown oben rechts, „x von y haben getippt“. Keine Steuerelemente für den Ablauf.
+- [x] **Q-33** Rundenansicht Teilnehmende: Bild + Begleittext als Sprechblasen-Zitat, Namensliste mit Suche und hervorgehobenem eigenen Tipp, Tipp bis zur Auflösung änderbar, runder 60-s-Info-Countdown oben rechts, Tipp-Zähler zwischen Titel und Uhr über dem Bild, grüner/roter Sync-Status. Keine Steuerelemente für den Ablauf.
 - [x] **Q-34** Live-Synchronisation per SSE: Zustandswechsel, Tipp-Zähler, Countdown-Start (Serverzeit), Heartbeat.
 - [x] **Q-35** Antwortzeit serverseitig messen (Rundenstart → Eingang des letzten Tipps), nicht vom Client. Tipps nach Auflösung werden abgewiesen.
 - [x] **Q-36** Auflösung: Bild, richtiger Name, Begleittext, eigene Antwort richtig/falsch, Zwischenstand (Top 10 + eigener Platz).
@@ -129,7 +129,7 @@ Priorität: **MVP** = erste spielbare Version für das Team-Event; **Später** =
 - [x] **Q-42** OpenAPI-Beschreibung im Repo + Beispiele mit `curl`.
 - [x] **Q-43** Kleines CLI (`cmd/quizctl`): Ordner mit Bildern + `quiz.yaml` (Datei → Person, Text) in einem Schritt hochladen.
 
-- [x] **Q-38** Präsentationsansicht (Admin, für Bildschirmfreigabe): Bild groß, Begleittext, Countdown, Tipp-Zähler, nach Auflösung Name + Zwischenstand, am Ende Siegerehrung. Zeigt **nie** die Lösung vor der Auflösung.
+- [x] **Q-38** Auf Owner-Wunsch (2026-12-07) in die Moderation integriert statt separater Präsentationsansicht: Bild, Begleittext, Countdown, Tipp-Zähler, nach Auflösung Name + Zwischenstand, am Ende Siegerehrung. Zeigt **nie** die Lösung vor der Auflösung.
 - [x] **Q-39** Moderationsansicht so gestalten, dass sie gefahrlos geteilt werden kann: Lösung standardmäßig verborgen, nur per bewusstem Klick kurz einblendbar (oder Moderation in eigenem Fenster).
 
 ### Epic 5 – Qualität und Betrieb (MVP)

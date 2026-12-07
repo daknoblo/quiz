@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"golang.org/x/text/collate"
@@ -43,6 +44,7 @@ type PublicState struct {
 	Total      int        `json:"total"`
 	OwnChoice  string     `json:"own_choice,omitempty"`
 	OwnID      string     `json:"own_id,omitempty"`
+	OwnName    string     `json:"own_name,omitempty"`
 	Reveal     *Reveal    `json:"reveal,omitempty"`
 	Standings  []Standing `json:"standings"`
 }
@@ -79,6 +81,7 @@ func project(q *Quiz, player *Participant, now time.Time) PublicState {
 	}
 	if player != nil {
 		v.OwnID = player.ID
+		v.OwnName = player.Name
 	}
 	r := q.round()
 	if r != nil {
@@ -110,21 +113,19 @@ func project(q *Quiz, player *Participant, now time.Time) PublicState {
 	return v
 }
 
-func (s *Server) publicList(w http.ResponseWriter, _ *http.Request) error {
+func (s *Server) publicList(w http.ResponseWriter, r *http.Request) error {
 	list, err := s.store.List()
 	if err != nil {
 		return err
 	}
-	visible := []struct {
-		ID    string `json:"id"`
-		Title string `json:"title"`
-	}{}
-	for _, q := range list {
-		if q.Open {
-			visible = append(visible, struct {
-				ID    string `json:"id"`
-				Title string `json:"title"`
-			}{q.ID, q.Title})
+	visible := []QuizOverview{}
+	for _, meta := range list {
+		if meta.Open {
+			q, err := s.snapshot(meta.ID)
+			if err != nil {
+				return err
+			}
+			visible = append(visible, overview(q, r))
 		}
 	}
 	s.json(w, 200, visible)
@@ -185,8 +186,12 @@ func (s *Server) state(qid string, r *http.Request) (*PublicState, error) {
 		return nil, err
 	}
 	player := q.player(r)
-	_, admin := s.adminSession(r)
-	if player == nil && !admin {
+	if strings.HasPrefix(r.URL.Path, "/moderate/") {
+		if _, admin := s.adminSession(r); !admin {
+			return nil, problem(401, "Admin-Anmeldung erforderlich / admin login required")
+		}
+		player = nil
+	} else if player == nil {
 		return nil, problem(401, "Bitte beitreten / please join")
 	}
 	v := project(q, player, time.Now())
@@ -292,7 +297,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	_, err := s.state(qid, r)
 	key := tokenHash(cookieValue(r, playerCookie(qid)))
 	limit := 2
-	if _, admin := s.adminSession(r); admin {
+	if strings.HasPrefix(r.URL.Path, "/moderate/") {
 		key, limit = tokenHash(cookieValue(r, "quiz_admin")), 8
 	}
 	if err == nil && (s.streams[key] >= limit || len(s.watchers[qid]) >= 96) {
@@ -371,7 +376,8 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 				_ = write("event: revoked\ndata: ", "{}")
 				return
 			}
-			if err := write(": heartbeat ", time.Now().UTC().Format(time.RFC3339)); err != nil {
+			now := time.Now()
+			if err := write(": heartbeat ", now.UTC().Format(time.RFC3339)+"\nevent: heartbeat\ndata: "+fmt.Sprint(now.UnixMilli())); err != nil {
 				return
 			}
 		}

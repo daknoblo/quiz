@@ -83,9 +83,10 @@ Admin-Sessions werden absichtlich nicht zwischen mehreren Prozessen geteilt.
    mit Maus/Touch verschieben, per Regler vergrößern oder löschen. Großzügig
    abdecken: Nur der bedeckte Bereich ist verborgen. Die Vorschau im Editor ist
    ausdrücklich das **Admin-Original**, nicht die Bildschirmfreigabe.
-4. Quiz **öffnen**, Teilnahmelink teilen und **Moderation** in einem eigenen
-   Fenster öffnen. Für die Bildschirmfreigabe ausschließlich Moderation oder
-   **Präsentation** verwenden, nie die Verwaltung mit Lösungen/Originalen.
+4. Quiz **öffnen**, Teilnahmelink oder **QR-Code** teilen und **Moderation** in
+   einem eigenen Fenster öffnen. Für die Bildschirmfreigabe ausschließlich die
+   Moderation verwenden, nie die Verwaltung mit Lösungen/Originalen. Eine
+   gesonderte Präsentationsansicht gibt es nicht mehr.
 5. Start → Auflösen → Nächste Runde. Überspringen gibt keine Punkte und verrät
    keine Lösung; Beenden überspringt eine noch aktive Runde und zeigt den Endstand.
    Nach der letzten aufgelösten Runde führt „Nächste Runde“ zur Siegerehrung.
@@ -93,8 +94,26 @@ Admin-Sessions werden absichtlich nicht zwischen mehreren Prozessen geteilt.
 Die Personenliste ist in jeder Runde gleich und alphabetisch sortiert. Personen,
 Bilder, Zuordnungen und Sticker werden beim Start eingefroren; so kann die Liste
 keine Hinweise liefern und eine laufende Runde nicht nachträglich verändert
-werden. Später Beitretende starten in der aktuellen Runde, verpasste Runden zählen
-null. „Schließen“ verhindert neue Beitritte, entfernt aber keine laufenden Spieler.
+werden. Auch bei einem geteilten Direktlink geben neue Mitspielende zunächst
+ihren Namen ein. Nach dem Beitritt erscheint immer die **Quiz-Übersicht** mit
+Bildanzahl, Personenanzahl, Teilnehmerzahl und Wertungsregeln. Erst **„Zum Quiz“**
+öffnet die Lobby bzw. die aktuelle Runde; bis dahin wird kein Rätselbild geladen.
+Ein Reload nach diesem Einstieg behält die gewählte Spielansicht bei, der Knopf
+„Quiz-Übersicht“ führt jederzeit zurück. Verpasste Runden zählen null.
+„Schließen“ verhindert neue Beitritte, entfernt aber keine laufenden Spieler.
+
+Admin-Anmeldung und Spielteilnahme sind getrennt: Wer als Admin selbst spielen
+will, muss über den Teilnahmelink mit einem Spielernamen beitreten. Der
+**Moderator beobachtet ohne eigene Wertung** und sieht dieselbe Quizansicht samt
+Namensauswahl, ergänzt um die Steuerung; seine Auswahlfelder sind nicht bedienbar.
+Auch die Antworten der Moderations-Steuerung enthalten keine vorzeitige Lösung.
+
+QR-Codes werden ausschließlich lokal auf dem Server erzeugt und verweisen auf
+den Teilnahmelink, ohne Zugangstokens oder Spielernamen. In Produktion muss
+`QUIZ_BASE_URL` die öffentliche HTTPS-Origin enthalten, damit ein Smartphone
+nicht auf einen internen Hostnamen oder `localhost` verwiesen wird.
+Der Live-Status ist bei funktionierender Synchronisierung grün, bei
+Verbindungsfehlern oder mehr als 35 Sekunden ohne Zustandsmeldung/Heartbeat rot.
 
 Ein Cookie stellt nach Reload oder Verbindungsabbruch dieselbe Teilnahme mit
 allen Punkten wieder her. Cookies nicht löschen und denselben Browser nutzen.
@@ -233,6 +252,11 @@ Browser-Teilnahme verwendet gesonderte Cookie-geschützte Endpunkte unter
 `POST /answers` mit `round_id` und opakem `choice`. Diese haben weder Admin-CRUD
 noch Steuerung. Öffentliche Antwort auf jeden gültigen Tipp ist bytegleich
 `{"saved":true}` plus Zeilenumbruch, unabhängig von seiner Richtigkeit.
+`GET /public/quizzes/{quiz}` liefert die lösungsfreie Quiz-Übersicht,
+`GET /public/quizzes/{quiz}/qr` den QR-Code als PNG. Geschlossene Quiz sind nur
+für bereits Beigetretene und Admins sichtbar. Moderations-Zustand und -SSE liegen
+separat unter `/moderate/{quiz}/state` bzw. `/events` und benötigen eine
+Admin-Session; Admin-Cookies allein ersetzen keine Teilnehmer-Anmeldung.
 
 ### Ordnerimport mit `quizctl`
 
