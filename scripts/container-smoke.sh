@@ -116,7 +116,10 @@ smoke() (
 
   quiz=$(curl -fsS "$url/api/v1/quizzes" \
     -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
-    -d '{"title":"Container smoke","open":true}' | jq -er '.id')
+    -d '{"title":"Container smoke"}' | jq -er '.id')
+  curl -fsS "$url/api/v1/quizzes/$quiz" -X PUT \
+    -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+    -d '{"open":true}' | jq -e '.open'
   person=$(curl -fsS "$url/api/v1/quizzes/$quiz/persons" \
     -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
     -d '{"name":"Smoke person"}' | jq -er '.persons[0].id')
