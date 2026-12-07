@@ -22,7 +22,7 @@ func ConfigFromEnv() (Config, error) {
 		c.Addr = ":8080"
 	}
 	if c.DataDir == "" {
-		c.DataDir = "./data"
+		c.DataDir = "/appdata"
 	}
 	return c, c.Validate()
 }

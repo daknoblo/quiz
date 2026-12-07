@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 	_ "time/tzdata"
@@ -47,7 +48,7 @@ func main() {
 	}
 }
 
-func run(log *slog.Logger) error {
+func run(log *slog.Logger) (result error) {
 	c, err := quiz.ConfigFromEnv()
 	if err != nil {
 		return err
@@ -58,7 +59,9 @@ func run(log *slog.Logger) error {
 	}
 	defer func() {
 		if err := store.Close(); err != nil {
-			log.Error("close database", "error", err)
+			result = errors.Join(result, fmt.Errorf("close database: %w", err))
+		} else {
+			log.Info("database closed")
 		}
 	}()
 	srv := &http.Server{
@@ -74,19 +77,50 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	log.Info("quiz listening", "addr", c.Addr)
-	return serve(ctx, srv, listener)
+	return serve(ctx, srv, listener, log)
 }
 
-func serve(ctx context.Context, srv *http.Server, listener net.Listener) error {
+func serve(ctx context.Context, srv *http.Server, listener net.Listener, log *slog.Logger) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	srv.BaseContext = func(net.Listener) context.Context { return ctx }
+	handler := srv.Handler
+	if handler == nil {
+		handler = http.DefaultServeMux
+	}
+	var requests sync.WaitGroup
+	var admission sync.Mutex
+	stopping := false
+	srv.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		admission.Lock()
+		if stopping {
+			admission.Unlock()
+			http.Error(w, "Server is shutting down", http.StatusServiceUnavailable)
+			return
+		}
+		requests.Add(1)
+		admission.Unlock()
+		defer requests.Done()
+		handler.ServeHTTP(w, r)
+	})
 	done := make(chan error, 1)
 	go func() {
 		<-ctx.Done()
-		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		admission.Lock()
+		stopping = true
+		admission.Unlock()
+		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		done <- srv.Shutdown(shutdown)
+		err := srv.Shutdown(shutdown)
+		if errors.Is(err, context.DeadlineExceeded) {
+			log.Warn("HTTP shutdown deadline reached; closing active connections")
+			err = srv.Close()
+		} else if err != nil {
+			err = errors.Join(err, srv.Close())
+		}
+		// Closing sockets does not wait for handlers; drain them before SQLite closes.
+		requests.Wait()
+		done <- err
 	}()
 	err := srv.Serve(listener)
 	cancel()

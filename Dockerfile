@@ -8,16 +8,20 @@ ARG TARGETOS=linux
 ARG TARGETARCH=amd64
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/quiz ./cmd/quiz
-RUN mkdir -p /out/data
+    export CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH; \
+    go build -trimpath -ldflags="-s -w" -o /out/quiz ./cmd/quiz && \
+    go build -trimpath -ldflags="-s -w" -o /out/container-init ./cmd/container-init
+RUN mkdir -m 0700 /out/appdata
 
 FROM gcr.io/distroless/static:nonroot
 WORKDIR /app
 COPY --from=builder /out/quiz /app/quiz
-COPY --from=builder --chown=65532:65532 /out/data /data
-ENV QUIZ_ADDR=:8080 QUIZ_DATA_DIR=/data TZ=Europe/Berlin
+COPY --from=builder /out/container-init /container-init
+COPY --from=builder --chown=65532:65532 /out/appdata /appdata
+ENV QUIZ_ADDR=:8080 QUIZ_DATA_DIR=/appdata TZ=Europe/Berlin \
+    TMPDIR=/appdata SQLITE_TMPDIR=/appdata
 EXPOSE 8080
-VOLUME ["/data"]
-USER 65532:65532
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/app/quiz", "-healthcheck"]
-ENTRYPOINT ["/app/quiz"]
+VOLUME ["/appdata"]
+USER 0:0
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/container-init", "-healthcheck"]
+ENTRYPOINT ["/container-init"]

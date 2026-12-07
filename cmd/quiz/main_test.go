@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"testing"
@@ -26,7 +27,7 @@ func TestShutdownWaitsForInflightRequests(t *testing.T) {
 		close(handlerDone)
 	})}
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, server, listener) }()
+	go func() { done <- serve(ctx, server, listener, slog.New(slog.NewTextHandler(io.Discard, nil))) }()
 	response := make(chan error, 1)
 	go func() {
 		client := &http.Client{Timeout: 3 * time.Second}
@@ -66,5 +67,68 @@ func TestShutdownWaitsForInflightRequests(t *testing.T) {
 	}
 	if err := <-response; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestShutdownClosesStalledConnectionBeforeDrainingHandler(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	entered, interrupted, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	defer close(release)
+	handlerDone := make(chan struct{})
+	server := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		close(entered)
+		_, _ = io.Copy(io.Discard, r.Body)
+		close(interrupted)
+		<-release
+		close(handlerDone)
+	})}
+	done := make(chan error, 1)
+	go func() { done <- serve(ctx, server, listener, slog.New(slog.NewTextHandler(io.Discard, nil))) }()
+	conn, err := net.Dial("tcp", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := io.WriteString(conn, "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 8\r\n\r\nx"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("request did not enter handler")
+	}
+	start := time.Now()
+	cancel()
+	select {
+	case <-interrupted:
+	case <-time.After(7 * time.Second):
+		t.Fatal("shutdown did not interrupt the stalled connection within seven seconds")
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("server returned before interrupted handler completed: %v", err)
+	default:
+	}
+	release <- struct{}{}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("shutdown did not drain interrupted handler")
+	}
+	if elapsed := time.Since(start); elapsed >= 8*time.Second {
+		t.Fatalf("shutdown took %s, want less than eight seconds", elapsed)
+	}
+	select {
+	case <-handlerDone:
+	default:
+		t.Fatal("handler outlived server shutdown")
 	}
 }
