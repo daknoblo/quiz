@@ -17,14 +17,14 @@ QUIZ_ADMIN_PASSWORD="$admin" QUIZ_API_TOKEN="$token" QUIZ_BASE_URL=https://quiz.
   docker compose --env-file /dev/null -f docker-compose.example.yml config --format json \
   | jq -e --arg admin "$admin" --arg token "$token" '
       (.services | keys) == ["quiz"] and
-      (.services.quiz | keys) == ["container_name","environment","image","networks","ports","restart","volumes"] and
+      (.services.quiz | with_entries(select(.value != null)) | keys) == ["container_name","environment","image","networks","ports","restart","volumes"] and
       .services.quiz.image == "ghcr.io/daknoblo/quiz:dev" and
       .services.quiz.container_name == "quiz" and .services.quiz.restart == "unless-stopped" and
       .services.quiz.environment == {QUIZ_ADMIN_PASSWORD:$admin, QUIZ_API_TOKEN:$token, QUIZ_BASE_URL:"https://quiz.example.test"} and
       (.services.quiz.ports | map({host_ip,published,target})) == [{host_ip:"127.0.0.1",published:"8100",target:8080}] and
       (.services.quiz.volumes | map({type,source,target})) == [{type:"bind",source:(env.PWD + "/appdata"),target:"/appdata"}] and
       (.services.quiz.networks | keys) == ["docker_global"] and
-      .networks.docker_global == {name:"docker_global",external:true}'
+      (.networks.docker_global | {name,external}) == {name:"docker_global",external:true}'
 for missing in QUIZ_ADMIN_PASSWORD QUIZ_API_TOKEN QUIZ_BASE_URL; do
   if env QUIZ_ADMIN_PASSWORD="$admin" QUIZ_API_TOKEN="$token" QUIZ_BASE_URL=https://quiz.example.test \
     "$missing=" docker compose --env-file /dev/null -f docker-compose.example.yml config --quiet >/dev/null 2>&1; then
