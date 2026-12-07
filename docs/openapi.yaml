@@ -6,7 +6,7 @@ info:
     name: Proprietary - all rights reserved
     url: https://github.com/daknoblo/quiz/blob/develop/LICENSE
   description: |
-    Vollständige administrative API. Das Bearer-Token niemals an Teilnehmende
+    Vollständige administrative API. Das Bearer-Token niemals an Teilnehmer
     weitergeben. Inhalte sind nach Quizstart unveränderlich; Steuerung, Titel,
     Öffnungsstatus und Teilnehmerentfernung bleiben möglich.
 servers:
@@ -23,7 +23,7 @@ tags:
   - name: Sticker
     description: Serverseitig in das Spielbild gerenderte Smileys
   - name: Spiel
-    description: Zustandsübergänge, Teilnehmende und Wertung
+    description: Zustandsübergänge, Teilnehmer und Wertung
 paths:
   /quizzes:
     get:
@@ -487,7 +487,7 @@ paths:
         required: true
         schema:
           type: string
-          enum: [start, next, reveal, skip, stop, restart, reset]
+          enum: [start, next, reveal, skip, stop, restart, reset, reveal-result]
     post:
       tags: [Spiel]
       operationId: controlQuiz
@@ -500,6 +500,8 @@ paths:
         restart löscht nur die Antworten/Wertung der aktuellen Bildrunde und
         gibt sie mit neuer Rundennummer-ID, Bild-Capability und Startzeit frei.
         reset löscht alle Antworten und Runden; Teilnehmer bleiben in der Lobby.
+        reveal-result deckt im Finale den niedrigsten noch verdeckten Rang auf;
+        alle Teilnehmer mit identischem Rang werden gemeinsam freigegeben.
         Ungültige Übergänge liefern 409.
       responses:
         "200": { $ref: "#/components/responses/Quiz" }
@@ -515,12 +517,34 @@ paths:
       description: Treffer absteigend, Punkte absteigend, Gesamtzeit richtiger Antworten aufsteigend.
       responses:
         "200":
-          description: Alle Teilnehmenden mit Rang und Wertung
+          description: Alle Teilnehmer mit Rang und Wertung
           content:
             application/json:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/Standing" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/results/{participant}:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+      - in: path
+        name: participant
+        required: true
+        schema: { $ref: "#/components/schemas/ID" }
+    get:
+      tags: [Spiel]
+      operationId: getParticipantRoundResults
+      summary: Administrative Punkte- und Zeitdetails je Bild lesen
+      description: Lösungen werden nur für aufgelöste Runden mitgeliefert; übersprungene Runden verraten keine Lösung.
+      responses:
+        "200":
+          description: Bildweise Antworten, Tippzeiten und Punkteverteilung
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/RoundResult" }
         "401": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
   /quizzes/{quiz}/participants:
@@ -648,6 +672,10 @@ components:
           type: array
           description: Bild-IDs und IDs von Personen ohne Bild in Anzeige-/Spielreihenfolge.
           items: { $ref: "#/components/schemas/ID" }
+        revealed_results:
+          type: array
+          description: Im Finale bereits freigegebene Teilnehmer-IDs.
+          items: { $ref: "#/components/schemas/ID" }
     Quiz:
       allOf:
         - { $ref: "#/components/schemas/QuizMeta" }
@@ -727,9 +755,23 @@ components:
               participant_id: { $ref: "#/components/schemas/ID" }
               person_id: { $ref: "#/components/schemas/ID" }
               elapsed_ms: { type: integer, format: int64, minimum: 0 }
+    RoundResult:
+      type: object
+      required: [round, status, answered, correct, elapsed_ms, base_points, bonus_points, points]
+      properties:
+        round: { type: integer, minimum: 1 }
+        status: { type: string, enum: [question, revealed, skipped] }
+        answered: { type: boolean }
+        answer_name: { type: string }
+        solution_name: { type: string, description: "Nur nach Auflösung, nie für übersprungene Runden." }
+        correct: { type: boolean, nullable: true }
+        elapsed_ms: { type: integer, format: int64, minimum: 0, nullable: true, description: "Zeit des letzten Tipps, auch bei falschen Antworten." }
+        base_points: { type: integer, minimum: 0 }
+        bonus_points: { type: integer, minimum: 0 }
+        points: { type: integer, minimum: 0 }
     Standing:
       type: object
-      required: [rank, participant_id, name, points, hits, time_ms]
+      required: [rank, participant_id, name, points, hits, time_ms, total_time_ms, attempts, base_points, bonus_points]
       properties:
         rank: { type: integer, minimum: 1 }
         participant_id: { $ref: "#/components/schemas/ID" }
@@ -737,3 +779,7 @@ components:
         points: { type: integer, minimum: 0 }
         hits: { type: integer, minimum: 0 }
         time_ms: { type: integer, format: int64, minimum: 0 }
+        total_time_ms: { type: integer, format: int64, minimum: 0, description: Summe der Tippzeiten einschließlich falscher und übersprungener Tipps; kein Rang-Tiebreaker. }
+        attempts: { type: integer, minimum: 0 }
+        base_points: { type: integer, minimum: 0 }
+        bonus_points: { type: integer, minimum: 0 }

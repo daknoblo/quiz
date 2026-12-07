@@ -21,34 +21,44 @@ type Choice struct {
 }
 
 type Reveal struct {
-	Name    string `json:"name"`
-	Correct bool   `json:"correct"`
+	Name        string `json:"name"`
+	Correct     bool   `json:"correct"`
+	Answered    bool   `json:"answered"`
+	AnswerName  string `json:"answer_name,omitempty"`
+	Elapsed     *int64 `json:"elapsed_ms"`
+	BasePoints  int    `json:"base_points"`
+	BonusPoints int    `json:"bonus_points"`
+	Points      int    `json:"points"`
 }
 
 // PublicState is a whitelist, never a marshaled Quiz/Photo/Round. In particular
 // the roster keys are independent of internal person IDs and carry no solution marker.
 type PublicState struct {
-	QuizID            string     `json:"quiz_id"`
-	Title             string     `json:"title"`
-	Phase             string     `json:"phase"`
-	ServerTime        int64      `json:"server_time"`
-	RoundID           string     `json:"round_id,omitempty"`
-	RoundNo           int        `json:"round_no"`
-	RoundCount        int        `json:"round_count"`
-	StartedAt         int64      `json:"started_at,omitempty"`
-	ImageURL          string     `json:"image_url,omitempty"`
-	Text              string     `json:"text,omitempty"`
-	Options           []Choice   `json:"options"`
-	Players           []string   `json:"players"`
-	Guessed           int        `json:"guessed"`
-	Total             int        `json:"total"`
-	OwnChoice         string     `json:"own_choice,omitempty"`
-	OwnID             string     `json:"own_id,omitempty"`
-	OwnName           string     `json:"own_name,omitempty"`
-	BonusSeconds      int        `json:"bonus_seconds"`
-	WaitingForRelease bool       `json:"waiting_for_release"`
-	Reveal            *Reveal    `json:"reveal,omitempty"`
-	Standings         []Standing `json:"standings"`
+	QuizID            string       `json:"quiz_id"`
+	Title             string       `json:"title"`
+	Phase             string       `json:"phase"`
+	ServerTime        int64        `json:"server_time"`
+	RoundID           string       `json:"round_id,omitempty"`
+	RoundNo           int          `json:"round_no"`
+	RoundCount        int          `json:"round_count"`
+	StartedAt         int64        `json:"started_at,omitempty"`
+	ImageURL          string       `json:"image_url,omitempty"`
+	Text              string       `json:"text,omitempty"`
+	Options           []Choice     `json:"options"`
+	Players           []string     `json:"players"`
+	Guessed           int          `json:"guessed"`
+	Total             int          `json:"total"`
+	OwnChoice         string       `json:"own_choice,omitempty"`
+	OwnID             string       `json:"own_id,omitempty"`
+	OwnName           string       `json:"own_name,omitempty"`
+	BonusSeconds      int          `json:"bonus_seconds"`
+	WaitingForRelease bool         `json:"waiting_for_release"`
+	Reveal            *Reveal      `json:"reveal,omitempty"`
+	Standings         []Standing   `json:"standings"`
+	OriginalURL       string       `json:"original_url,omitempty"`
+	Finale            *FinaleState `json:"finale,omitempty"`
+	FinalePending     bool         `json:"finale_pending"`
+	JoinURL           string       `json:"join_url,omitempty"`
 }
 
 func playerCookie(qid string) string { return "quiz_player_" + qid }
@@ -111,13 +121,37 @@ func project(q *Quiz, player *Participant, now time.Time) PublicState {
 		}
 		if r.Status == "revealed" && p != nil {
 			if solution := q.person(p.PersonID); solution != nil {
-				v.Reveal = &Reveal{Name: solution.Name, Correct: v.OwnChoice == solution.Choice}
+				v.Reveal = &Reveal{Name: solution.Name}
+				for _, answer := range r.Answers {
+					if player == nil || answer.PlayerID != player.ID {
+						continue
+					}
+					v.Reveal.Answered, v.Reveal.Elapsed = true, &answer.Elapsed
+					if person := q.person(answer.PersonID); person != nil {
+						v.Reveal.AnswerName = person.Name
+					}
+					v.Reveal.Points = q.answerPoints(*r, answer)
+					v.Reveal.Correct = v.Reveal.Points > 0
+					if v.Reveal.Correct {
+						v.Reveal.BasePoints, v.Reveal.BonusPoints = 1000, v.Reveal.Points-1000
+					}
+				}
 			}
 		}
 	}
-	if q.Phase == "revealed" || q.Phase == "skipped" || q.Phase == "finished" {
+	v.FinalePending = (q.Phase == "revealed" || q.Phase == "skipped") && len(q.Rounds) >= len(q.Images)
+	if q.Phase == "finished" {
+		v.Finale = &FinaleState{Total: len(q.Participants)}
 		for _, row := range q.standings() {
-			if row.Rank <= 10 || (player != nil && row.ID == player.ID) || q.Phase == "finished" {
+			if q.resultVisible(row.ID) {
+				v.Standings = append(v.Standings, row)
+				v.Finale.Revealed++
+			}
+		}
+		v.Finale.Complete = v.Finale.Revealed == v.Finale.Total
+	} else if (q.Phase == "revealed" || q.Phase == "skipped") && !v.FinalePending {
+		for _, row := range q.standings() {
+			if row.Rank <= 10 || (player != nil && row.ID == player.ID) {
 				v.Standings = append(v.Standings, row)
 			}
 		}
@@ -137,7 +171,7 @@ func (s *Server) publicList(w http.ResponseWriter, r *http.Request) error {
 			if err != nil {
 				return err
 			}
-			visible = append(visible, overview(q, r))
+			visible = append(visible, s.overview(q, r))
 		}
 	}
 	s.json(w, 200, visible)
@@ -213,17 +247,23 @@ func (s *Server) state(qid string, r *http.Request) (*PublicState, error) {
 	if err != nil {
 		return nil, err
 	}
-	player := q.player(r)
-	if strings.HasPrefix(r.URL.Path, "/moderate/") {
-		if _, admin := s.adminSession(r); !admin {
-			return nil, problem(401, "Admin-Anmeldung erforderlich / admin login required")
-		}
-		player = nil
-	} else if player == nil {
-		return nil, problem(401, "Bitte beitreten / please join")
+	player, err := s.viewer(q, r)
+	if err != nil {
+		return nil, err
 	}
-	v := project(q, player, time.Now())
+	v := s.viewerState(q, player, r)
 	return &v, nil
+}
+
+func (s *Server) viewerState(q *Quiz, player *Participant, r *http.Request) PublicState {
+	var v PublicState
+	if strings.HasPrefix(r.URL.Path, "/moderate/") {
+		v = projectModerator(q, time.Now())
+	} else {
+		v = project(q, player, time.Now())
+	}
+	v.JoinURL = s.joinURL(r, q, true)
+	return v
 }
 
 func (s *Server) publicState(w http.ResponseWriter, r *http.Request) error {

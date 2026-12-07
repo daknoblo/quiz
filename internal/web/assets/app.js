@@ -48,7 +48,7 @@
     const details = node("div", undefined, "quiz-card-details");
     details.append(node("h2", q.title));
     details.append(node("p", Number.isInteger(q.image_count)
-      ? `${q.image_count} ${t("Bilder", "pictures")} · ${q.player_count} / ${q.max_players} ${t("Teilnehmende", "players")}`
+      ? `${q.image_count} ${t("Bilder", "pictures")} · ${q.player_count} / ${q.max_players} ${t("Teilnehmer", "players")}`
       : (q.open ? t("Geöffnet", "Open") : t("Geschlossen", "Closed")), "muted"));
     const qr = node("img", undefined, "quiz-card-qr");
     qr.src = `/public/quizzes/${q.id}/qr${withPIN ? "?include_pin=1" : ""}`;
@@ -126,7 +126,7 @@
   if (mode === "home") {
     const refresh = async () => {
       const quizzes = await request("/public/quizzes");
-      const cards = quizzes.map((q) => quizCard(q, t("Mitspielen →", "Join →"), `/play/${q.id}`));
+      const cards = quizzes.map((q) => quizCard(q, t("Mitspielen →", "Join →"), q.join_url || `/play/${q.id}`, q.can_share_pin));
       $("quiz-list").replaceChildren(...(cards.length ? cards : [node("p", t("Noch kein Quiz geöffnet. Der Admin gibt es hier frei.", "No quiz is open yet. Your host will open one here."), "muted")]));
     };
     $("refresh-quizzes").addEventListener("click", run(refresh));
@@ -138,9 +138,11 @@
   const publicBase = `/public/quizzes/${qid}`;
   const base = moderator ? `/moderate/${qid}` : publicBase;
   let state, source, csrf, overviewInfo, offset = 0, pending = false, pendingChoice;
+  let useOriginal = false, detailsPlayer, detailsGeneration = 0;
   let entered = true;
   let lastSync = Date.now();
   const choices = new Map();
+  const formatTime = (ms) => ms == null ? "—" : `${(ms / 1000).toLocaleString(lang, { minimumFractionDigits: 2, maximumFractionDigits: 3 })} s`;
   if (!moderator) {
     const fragment = new URLSearchParams(location.hash.slice(1));
     if (fragment.has("pin")) {
@@ -174,20 +176,30 @@
     choices.forEach((b) => { b.hidden = !b.dataset.name.toLocaleLowerCase(lang).includes(text); });
   };
   const updateOverview = (info) => {
+    const previousLink = overviewInfo?.join_url;
     overviewInfo = info;
     $("game-panel").hidden = false;
     $("game-title").textContent = info.title;
     $("overview-images").textContent = info.image_count;
     $("overview-persons").textContent = info.person_count;
     $("overview-players").textContent = `${info.player_count} / ${info.max_players}`;
-    $("live-player-count").textContent = `${t("Aktuell dabei", "Currently joined")}: ${info.player_count}`;
+    if (info.join_url) {
+      document.querySelectorAll("[data-join-link]").forEach((a) => { a.href = info.join_url; });
+      if (!moderator && !info.joined) {
+        $("quiz-pin").value = new URLSearchParams(new URL(info.join_url).hash.slice(1)).get("pin") || $("quiz-pin").value;
+      }
+    }
+    const qrURL = publicBase + "/qr" + (info.can_share_pin ? "?include_pin=1" : "");
+    if (info.can_share_pin && previousLink && previousLink !== info.join_url) {
+      $("overview-qr").src = qrURL + "&v=" + Date.now();
+    } else if ($("overview-qr").getAttribute("src")?.split("&v=")[0] !== qrURL) $("overview-qr").src = qrURL;
     $("bonus-rules").textContent = t(`Richtig geraten: 1000 Punkte plus bis zu 500 Zeitbonus. Der Bonus sinkt innerhalb von ${info.bonus_seconds} Sekunden auf 0.`,
       `Correct guess: 1000 points plus up to 500 speed bonus. The bonus decreases to 0 over ${info.bonus_seconds} seconds.`);
     const available = info.open && info.phase !== "finished" && info.player_count < info.max_players;
     const phaseText = {
       lobby: state?.waiting_for_release
         ? t("Eine Bildrunde läuft bereits. Du wartest auf die nächste Freigabe.", "A picture round is running. You are waiting for the next release.")
-        : t("Das Quiz wurde noch nicht gestartet.", "The quiz has not started yet."),
+        : "",
       question: t("Das Quiz läuft bereits. Nach dem Beitritt wartest du auf die nächste Bildfreigabe.", "The quiz is running. After joining, wait for the next picture release."),
       revealed: t("Die aktuelle Runde ist aufgelöst.", "The current round has been revealed."),
       skipped: t("Die nächste Runde startet bald.", "The next round will start soon."),
@@ -196,6 +208,7 @@
     $("overview-phase").textContent = !info.joined && !moderator && !available && info.phase !== "finished"
       ? t("Derzeit ist kein Beitritt möglich: Das Quiz ist geschlossen oder voll.", "Joining is currently unavailable: the quiz is closed or full.")
       : phaseText[info.phase];
+    $("overview-phase").hidden = !$("overview-phase").textContent;
     if (!moderator) {
       $("join-panel").hidden = info.joined || !available;
       $("entry-actions").hidden = !info.joined;
@@ -219,16 +232,115 @@
     $("quiz-overview").hidden = false;
     ["round-panel", "score-panel", "phase-message", "guess-count", "timer", "timer-caption", "show-overview"].forEach((id) => { $(id).hidden = true; });
     $("game-image").removeAttribute("src");
-    updateOverview({ ...overviewInfo, joined: false, player_name: "" });
+    updateOverview({ ...overviewInfo, joined: false, player_name: "", can_share_pin: moderator, join_url: undefined });
+    if (!moderator) document.querySelectorAll("[data-join-link]").forEach((a) => { a.href = `/play/${qid}`; });
+  };
+  const renderPicture = () => {
+    const visible = entered && ["question", "revealed"].includes(state?.phase);
+    const url = visible ? (useOriginal && state.original_url ? state.original_url : state.image_url) : "";
+    if (url) {
+      if ($("game-image").getAttribute("src") !== url) $("game-image").src = url;
+    } else $("game-image").removeAttribute("src");
+    const toggle = $("toggle-original");
+    if (toggle) {
+      toggle.disabled = state?.phase !== "revealed" || !state.original_url;
+      toggle.textContent = useOriginal ? t("Bild mit Stickern anzeigen", "Show picture with stickers") : t("Original anzeigen", "Show original");
+      toggle.setAttribute("aria-pressed", String(useOriginal));
+    }
+  };
+  const showResultDetails = async (row) => {
+    const generation = ++detailsGeneration;
+    detailsPlayer = row.participant_id;
+    $("result-details").hidden = false;
+    $("result-player-title").textContent = `${t("Punkteverteilung", "Score breakdown")}: ${row.name}`;
+    $("round-results").replaceChildren(node("p", t("Lädt …", "Loading …")));
+    let rounds;
+    try { rounds = await request(`${base}/results/${row.participant_id}`); }
+    catch (err) {
+      if (generation === detailsGeneration) $("round-results").replaceChildren(node("p", err.message, "error"));
+      throw err;
+    }
+    if (generation !== detailsGeneration || state.phase !== "finished" || !state.standings.some((r) => r.participant_id === row.participant_id)) return;
+    const table = node("table");
+    const head = node("thead"), heading = node("tr"), body = node("tbody");
+    [t("Bild", "Picture"), t("Tipp", "Guess"), t("Lösung", "Solution"), t("Ergebnis", "Result"), t("Tippzeit", "Guess time"), t("Basis", "Base"), t("Bonus", "Bonus"), t("Punkte", "Points")].forEach((label) => heading.append(node("th", label)));
+    head.append(heading);
+    rounds.forEach((result) => {
+      const tr = node("tr");
+      const outcome = result.status === "skipped" ? t("Übersprungen", "Skipped")
+        : !result.answered ? t("Kein Tipp", "No guess") : result.correct ? t("Richtig", "Correct") : t("Falsch", "Incorrect");
+      [result.round, result.answer_name || "—", result.solution_name || "—", outcome, formatTime(result.elapsed_ms), result.base_points, result.bonus_points, result.points]
+        .forEach((value) => tr.append(node("td", String(value))));
+      body.append(tr);
+    });
+    table.append(head, body);
+    $("round-results").replaceChildren(table);
+  };
+  const renderScores = () => {
+    const finale = state.finale;
+    $("finale-controls").hidden = !finale;
+    $("podium").hidden = !finale;
+    $("remaining-players").hidden = !finale;
+    if (finale) {
+      $("finale-status").textContent = finale.total === 0 ? t("Keine Teilnehmer im Quiz.", "No participants in this quiz.")
+        : finale.complete ? t("Alle Plätze sind aufgedeckt – Glückwunsch!", "All places revealed – congratulations!")
+          : t(`${finale.revealed} / ${finale.total} Teilnehmer aufgedeckt. Der Moderator deckt vom letzten bis zum ersten Platz auf.`,
+            `${finale.revealed} / ${finale.total} participants revealed. The moderator reveals places from last to first.`);
+      const ranks = finale.total >= 3 ? [2, 1, 3] : finale.total === 2 ? [2, 1] : finale.total === 1 ? [1] : [];
+      $("podium").replaceChildren(...ranks.map((rank) => {
+        const step = node("article", undefined, `podium-step podium-rank-${rank}`);
+        const people = node("div", undefined, "podium-people");
+        const rows = state.standings.filter((r) => r.rank === rank);
+        if (rows.length) {
+          rows.forEach((r) => {
+            const person = node("div", undefined, "podium-person");
+            person.append(node("strong", r.name), node("p", `${r.points} ${t("Punkte", "points")} · ${r.hits} ${t("Treffer", "hits")}`));
+            people.append(person);
+          });
+        } else {
+          people.append(node("strong", finale.complete ? "—" : "?"),
+            node("p", finale.complete ? t("Rang entfällt bei Gleichstand", "Place omitted due to a tie") : t("Noch verdeckt", "Not revealed yet"), "muted"));
+        }
+        step.append(people, node("div", `#${rank}`, "podium-platform"));
+        return step;
+      }));
+      $("remaining-players").replaceChildren(...state.standings.filter((r) => r.rank > 3).map((r) => {
+        const line = node("article", undefined, "ranking-row");
+        line.append(node("strong", `#${r.rank} · ${r.name}`), node("span", `${r.points} ${t("Punkte", "points")}`));
+        return line;
+      }));
+    } else {
+      $("podium").replaceChildren();
+      $("remaining-players").replaceChildren();
+    }
+    $("standings").replaceChildren(...state.standings.map((row) => {
+      const tr = node("tr", undefined, row.participant_id === state.own_id ? "own" : "");
+      [row.rank, row.name, row.hits, row.hits ? formatTime(row.time_ms) : "—",
+        row.attempts ? formatTime(row.total_time_ms) : "—", row.base_points, row.bonus_points, row.points]
+        .forEach((value) => tr.append(node("td", String(value))));
+      const detail = node("td");
+      if (finale) detail.append(button(t("Bilddetails", "Round details"), () => showResultDetails(row)));
+      else detail.textContent = "—";
+      tr.append(detail);
+      return tr;
+    }));
+    if (!finale || !state.standings.some((row) => row.participant_id === detailsPlayer)) {
+      detailsPlayer = undefined;
+      detailsGeneration++;
+      $("result-details").hidden = true;
+      $("round-results").replaceChildren();
+    }
   };
   const draw = (next) => {
     if (state?.round_id !== next.round_id && next.phase === "question") rememberEntry(true);
+    if (state?.round_id !== next.round_id || next.phase !== "revealed") useOriginal = false;
     if (state?.round_id !== next.round_id) $("person-filter").value = "";
     state = next;
     offset = state.server_time - Date.now();
     updateOverview({ ...overviewInfo, title: state.title, phase: state.phase,
       image_count: state.round_count, person_count: state.options.length,
-      player_count: state.total, joined: !!state.own_id, player_name: state.own_name, bonus_seconds: state.bonus_seconds });
+      player_count: state.total, joined: !!state.own_id, player_name: state.own_name, bonus_seconds: state.bonus_seconds,
+      join_url: state.join_url || overviewInfo.join_url, can_share_pin: !!state.join_url || overviewInfo.can_share_pin });
     const onOverview = !entered || state.phase === "lobby";
     $("quiz-overview").hidden = !onOverview;
     $("show-overview").hidden = onOverview || moderator;
@@ -236,22 +348,33 @@
     $("players").replaceChildren(...state.players.map((name) => node("li", name)));
     const roundVisible = !onOverview && ["question", "revealed"].includes(state.phase);
     $("round-panel").hidden = !roundVisible;
-    if (roundVisible && state.image_url) {
-      if ($("game-image").getAttribute("src") !== state.image_url) $("game-image").src = state.image_url;
-    } else $("game-image").removeAttribute("src");
+    renderPicture();
     $("companion").textContent = state.text || "";
     $("companion").hidden = !state.text;
     $("guess-count").hidden = !roundVisible;
     $("guess-count").textContent = `${state.guessed} / ${state.total} ${t("haben getippt", "have guessed")}`;
     $("timer").hidden = $("timer-caption").hidden = !roundVisible || state.phase !== "question";
     const selected = state.options.find((option) => option.key === (pendingChoice || state.own_choice));
-    $("answer-status").textContent = moderator ? t("Namensauswahl der Teilnehmenden · du moderierst ohne eigenen Tipp", "Participant choices · you are moderating without guessing")
+    $("answer-status").textContent = moderator ? t("Namensauswahl der Teilnehmer · du moderierst ohne eigenen Tipp", "Participant choices · you are moderating without guessing")
       : selected ? `${t("Dein Tipp", "Your guess")}: ${selected.name} · ${pending ? t("wird gespeichert …", "saving …") : t("gespeichert ✓", "saved ✓")}`
         : t("Noch kein Name ausgewählt", "No name selected yet");
     $("answer-status").classList.toggle("has-selection", !!selected && !moderator);
     $("reveal-panel").hidden = !state.reveal || state.phase !== "revealed";
     $("solution").textContent = state.reveal ? `${t("Das ist", "This is")} ${state.reveal.name}` : "";
-    $("correctness").textContent = state.reveal && !moderator ? (state.reveal.correct ? t("Richtig geraten!", "Correct guess!") : t("Falsch geraten oder kein Tipp.", "Incorrect guess or no guess.")) : "";
+    const result = state.reveal;
+    $("result-icon").hidden = !result || moderator;
+    $("result-icon").textContent = result?.correct ? "🍾" : "😢";
+    $("reveal-panel").classList.toggle("result-correct", !!result?.correct && !moderator);
+    $("reveal-panel").classList.toggle("result-incorrect", !!result && !result.correct && !moderator);
+    $("correctness").textContent = !result || moderator ? "" : result.correct
+      ? t(`Richtig geraten! Dein Tipp war ${result.answer_name}.`, `Correct! Your guess was ${result.answer_name}.`)
+      : result.answered ? t(`Leider falsch: Du hast ${result.answer_name} getippt. Richtig ist ${result.name}.`,
+        `Incorrect: you guessed ${result.answer_name}. The answer is ${result.name}.`)
+        : t("Du hast keinen Tipp abgegeben.", "You did not submit a guess.");
+    $("guess-detail").textContent = result && !moderator && result.answered
+      ? `${t("Dein letzter Tipp nach", "Your last guess after")} ${formatTime(result.elapsed_ms)}` : "";
+    $("round-award").textContent = result && !moderator
+      ? `${result.base_points} ${t("Basispunkte", "base points")} + ${result.bonus_points} ${t("Zeitbonus", "speed bonus")} = ${result.points} ${t("Punkte", "points")}` : "";
     $("answer-panel").hidden = state.phase !== "question";
     $("answer-timing-hint").textContent = t(`Tipps bis zur Auflösung änderbar. Nach ${state.bonus_seconds} Sekunden weiterhin möglich, aber ohne Zeitbonus.`,
       `Change your guess until reveal. Guesses remain possible after ${state.bonus_seconds} seconds, without a speed bonus.`);
@@ -286,27 +409,23 @@
         b.querySelector(".choice-check").hidden = !pressed;
     }
     filter();
-    $("phase-message").hidden = onOverview || !["skipped", "finished"].includes(state.phase);
-    $("phase-message").textContent = state.phase === "skipped" ? t("Runde übersprungen. Warte auf die nächste Runde.", "Round skipped. Waiting for the next round.") : t("Quiz beendet – danke fürs Mitspielen!", "Quiz finished – thanks for playing!");
-    $("score-panel").hidden = onOverview || !["revealed", "skipped", "finished"].includes(state.phase);
-    $("score-title").textContent = state.phase === "finished" ? t("Endstand · Treffer vor Tempo", "Final standings · accuracy before speed") : t("Zwischenstand · Top 10 + dein Platz", "Standings · top 10 + your place");
-    $("standings").replaceChildren(...state.standings.map((row) => {
-      const tr = node("tr", undefined, row.participant_id === state.own_id ? "own" : "");
-      [row.rank, row.name, row.points, row.hits, `${(row.time_ms / 1000).toFixed(2)} s`].forEach((v) => tr.append(node("td", String(v))));
-      return tr;
-    }));
-    $("podium").replaceChildren(...(state.phase === "finished" ? state.standings.filter((r) => r.rank <= 3).map((r) => {
-      const card = node("article", undefined, "card");
-      card.append(node("p", `#${r.rank}`, "eyebrow"), node("strong", r.name), node("p", `${r.hits} ${t("Treffer", "hits")} · ${r.points} ${t("Punkte", "points")}`));
-      return card;
-    }) : []));
+    $("phase-message").hidden = onOverview || (!state.finale_pending && !["skipped", "finished"].includes(state.phase));
+    $("phase-message").textContent = state.finale_pending ? t("Alle Bilder sind durch – gleich beginnt die Siegerehrung!", "All pictures are done – the awards are about to begin!")
+      : state.phase === "skipped" ? t("Runde übersprungen. Warte auf die nächste Runde.", "Round skipped. Waiting for the next round.")
+        : t("Quiz beendet – danke fürs Mitspielen!", "Quiz finished – thanks for playing!");
+    $("score-panel").hidden = onOverview || state.finale_pending || !["revealed", "skipped", "finished"].includes(state.phase);
+    $("score-title").textContent = state.phase === "finished" ? t("Siegerehrung · Treffer vor Tempo", "Awards · accuracy before speed")
+      : moderator ? t("Zwischenstand · Top 10", "Standings · top 10") : t("Zwischenstand · Top 10 + dein Platz", "Standings · top 10 + your place");
+    renderScores();
     document.querySelectorAll("[data-control]").forEach((b) => {
       const action = b.dataset.control;
       b.disabled = action === "start" ? state.phase !== "lobby"
+        : action === "reveal-result" ? state.phase !== "finished" || !state.finale || state.finale.complete
         : ["restart", "reset"].includes(action) ? state.round_no === 0
         : ["reveal", "skip"].includes(action) ? state.phase !== "question"
           : action === "next" ? !["revealed", "skipped"].includes(state.phase)
             : state.phase === "finished";
+      if (action === "next") b.textContent = state.finale_pending ? t("Zum Finale", "Start awards") : t("Nächste Runde", "Next round");
     });
     clock();
   };
@@ -338,6 +457,7 @@
   };
   $("join-form")?.addEventListener("submit", run(async () => {
     await request(publicBase + "/join", { method: "POST", body: JSON.stringify({ name: $("player-name").value.trim(), pin: $("quiz-pin").value }) });
+    updateOverview(await request(publicBase));
     rememberEntry(true);
     draw(await request(base + "/state"));
     connect();
@@ -348,9 +468,18 @@
   }));
   $("show-overview").addEventListener("click", () => { rememberEntry(false); if (state) draw(state); });
   $("person-filter").addEventListener("input", filter);
+  $("toggle-original")?.addEventListener("click", run(async () => {
+    if (state?.phase !== "revealed" || !state.original_url) throw new Error(t("Original erst nach der Auflösung verfügbar.", "Original available only after reveal."));
+    useOriginal = !useOriginal;
+    renderPicture();
+  }));
+  $("game-image").addEventListener("error", () => {
+    error(new Error(t("Das Bild konnte nicht geladen werden.", "The picture could not be loaded.")));
+    if (useOriginal) { useOriginal = false; renderPicture(); }
+  });
   document.querySelectorAll("[data-control]").forEach((b) => b.addEventListener("click", run(async () => {
     if (b.dataset.control === "restart" && !confirm(t("Aktuelle Runde neu starten? Alle Tipps und Punkte dieser Runde werden gelöscht.", "Restart this round? Its guesses and points will be deleted."))) return;
-    if (b.dataset.control === "reset" && !confirm(t("Gesamtes Quiz zurücksetzen? Alle Antworten und Punkte werden gelöscht. Teilnehmende bleiben in der Lobby.", "Reset the entire quiz? All answers and points will be deleted. Participants remain in the lobby."))) return;
+    if (b.dataset.control === "reset" && !confirm(t("Gesamtes Quiz zurücksetzen? Alle Antworten und Punkte werden gelöscht. Teilnehmer bleiben in der Lobby.", "Reset the entire quiz? All answers and points will be deleted. Participants remain in the lobby."))) return;
     if (b.dataset.control === "stop" && !confirm(t("Quiz endgültig beenden?", "Finish the quiz permanently?"))) return;
     b.disabled = true;
     try {

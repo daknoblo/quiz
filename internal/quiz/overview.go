@@ -21,15 +21,21 @@ type QuizOverview struct {
 	PlayerName   string `json:"player_name,omitempty"`
 	BonusSeconds int    `json:"bonus_seconds"`
 	PINRequired  bool   `json:"pin_required"`
+	JoinURL      string `json:"join_url,omitempty"`
+	CanSharePIN  bool   `json:"can_share_pin"`
 }
 
-func overview(q *Quiz, r *http.Request) QuizOverview {
+func (s *Server) overview(q *Quiz, r *http.Request) QuizOverview {
 	v := QuizOverview{ID: q.ID, Title: q.Title, Phase: q.Phase, Open: q.Open,
 		ImageCount: len(q.Images), PersonCount: len(q.Persons),
 		PlayerCount: len(q.Participants), MaxPlayers: MaxPlayers}
 	v.BonusSeconds, v.PINRequired = q.BonusSeconds, true
 	if p := q.player(r); p != nil {
 		v.Joined, v.PlayerName = true, p.Name
+	}
+	v.CanSharePIN = s.adminAccess(r) || q.player(r) != nil
+	if v.CanSharePIN {
+		v.JoinURL = s.joinURL(r, q, true)
 	}
 	return v
 }
@@ -51,7 +57,7 @@ func (s *Server) quizOverview(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	s.json(w, 200, overview(q, r))
+	s.json(w, 200, s.overview(q, r))
 	return nil
 }
 
@@ -62,8 +68,8 @@ func (s *Server) quizQR(w http.ResponseWriter, r *http.Request) error {
 	}
 	withPIN := r.URL.Query().Get("include_pin") == "1"
 	if withPIN {
-		if !s.adminAccess(r) {
-			return problem(403, "PIN-QR nur für Admins / PIN QR requires admin session")
+		if !s.adminAccess(r) && q.player(r) == nil {
+			return problem(403, "PIN-QR erst nach Beitritt / PIN QR requires quiz participation")
 		}
 	}
 	data, err := qrcode.Encode(s.joinURL(r, q, withPIN), qrcode.Medium, 640)
@@ -99,6 +105,9 @@ func (s *Server) shareQuiz(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if !s.adminAccess(r) && q.player(r) == nil {
+		return problem(403, "Einladungslink erst nach Beitritt / invitation requires quiz participation")
+	}
 	s.json(w, 200, map[string]string{"url": s.joinURL(r, q, true)})
 	return nil
 }
@@ -115,6 +124,6 @@ func (s *Server) moderatorControl(w http.ResponseWriter, r *http.Request) error 
 		return err
 	}
 	s.publish(q)
-	s.json(w, 200, project(q, nil, time.Now()))
+	s.json(w, 200, s.viewerState(q, nil, r))
 	return nil
 }

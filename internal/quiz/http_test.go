@@ -293,7 +293,7 @@ func TestAnswersUseLastServerTimeAndLockAfterReveal(t *testing.T) {
 	f.control("reveal")
 	f.request(client, "POST", path, body, nil, 409)
 	resolved := f.state(client)
-	if resolved.Reveal == nil || !resolved.Reveal.Correct || resolved.Standings[0].Points != 1000 {
+	if resolved.Reveal == nil || !resolved.Reveal.Correct || resolved.Reveal.Points != 1000 || !resolved.FinalePending {
 		t.Fatalf("incorrect reveal: %+v", resolved)
 	}
 }

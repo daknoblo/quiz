@@ -54,6 +54,7 @@ func (s *Server) manageRoutes() http.Handler {
 	m.HandleFunc("DELETE /quizzes/{quiz}/images/{image}/stickers/{sticker}", s.endpoint(s.changeStickers))
 	m.HandleFunc("POST /quizzes/{quiz}/control/{action}", s.endpoint(s.controlQuiz))
 	m.HandleFunc("GET /quizzes/{quiz}/results", s.endpoint(s.results))
+	m.HandleFunc("GET /quizzes/{quiz}/results/{participant}", s.endpoint(s.resultDetails))
 	m.HandleFunc("GET /quizzes/{quiz}/participants", s.endpoint(s.listParticipants))
 	m.HandleFunc("DELETE /quizzes/{quiz}/participants/{participant}", s.endpoint(s.removeParticipant))
 	return m
@@ -629,6 +630,7 @@ func (s *Server) removeParticipant(w http.ResponseWriter, r *http.Request) error
 			return problem(404, "Teilnehmer nicht gefunden / participant not found")
 		}
 		m.q.Participants = slices.Delete(m.q.Participants, index, index+1)
+		m.q.RevealedResults = slices.DeleteFunc(m.q.RevealedResults, func(revealed string) bool { return revealed == id })
 		for i := range m.q.Rounds {
 			m.q.Rounds[i].Answers = slices.DeleteFunc(m.q.Rounds[i].Answers, func(a Answer) bool { return a.PlayerID == id })
 		}

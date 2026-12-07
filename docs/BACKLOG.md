@@ -6,7 +6,7 @@ Stand: 2026-12-07 · Status: MVP inklusive UI-/Beitrittsüberarbeitung umgesetzt
 
 Ein Kahoot-ähnliches **Bilderrätsel fürs Team**. Kolleg:innen schicken alte Fotos
 (z. B. Kinderfotos) mit optionalem Begleittext. Der Admin lädt sie hoch, deckt
-Gesichter bei Bedarf mit Smileys ab und moderiert das Quiz live. Alle Teilnehmenden
+Gesichter bei Bedarf mit Smileys ab und moderiert das Quiz live. Alle Teilnehmer
 raten gleichzeitig, wer auf dem Bild ist. Am Ende gibt es eine Rangliste aus
 Treffern und Tempo.
 
@@ -25,19 +25,20 @@ dem eigenen VPS hinter Cloudflare.
 | E6 | Antwortauswahl | Bei jedem Bild stehen **alle Personen** des Quiz zur Wahl, alphabetisch sortiert, mit Suche/Filter. |
 | E7 | Personenverwaltung | Eigene Personenliste **je Quiz** (wird mit dem Quiz gelöscht). Pflege in UI und per API. |
 | E8 | Zeit | Pro Quiz 1–600 Bonus-Sekunden pro Bild (Standard 60), nur vor Start änderbar. Countdown **nur als Info**; nach Ablauf ohne Bonus weiter tippen, bis zur Admin-Auflösung. Gemessen wird vom Rundenstart bis zum **letzten** Tipp. |
-| E8a | Tipp ändern | Bis zur Auflösung beliebig oft änderbar; danach gesperrt. Teilnehmende haben **keinerlei Steuerung** über den Ablauf. |
+| E8a | Tipp ändern | Bis zur Auflösung beliebig oft änderbar; danach gesperrt. Teilnehmer haben **keinerlei Steuerung** über den Ablauf. |
 | E9 | Wertung | Zuerst zählt richtig/falsch, dann Tempo (siehe Wertungsregel). |
 | E10 | Begleittext und Auflösung | Begleittext erscheint direkt mit dem Bild. Nach der Auflösung: richtiger Name und Zwischenstand. |
 | E10a | Zugang zum Quiz | Nur geöffnete Quiz sichtbar. Später Beitretende warten serverseitig bis zur nächsten Bildfreigabe (nächste Runde oder Neustart); verpasste Runden zählen 0. |
 | E10b | Bildschirmfreigabe | Owner-Änderung 2026-12-07: separate Präsentationsansicht entfernt; Moderation = normale Quizansicht plus Steuerung, ohne eigene gewertete Tipps und ohne vorzeitige Lösungshinweise. |
-| E11 | Live-Anzeige | Teilnehmende sehen, wie viele schon getippt haben. |
+| E11 | Live-Anzeige | Teilnehmer sehen, wie viele schon getippt haben. |
 | E12 | Geräte | Primär Laptop/Desktop, mobil muss funktionieren (responsive). |
 | E13 | Datenschutz | Quiz löschen löscht **alle** zugehörigen Daten: Bilder, Texte, Personen, Teilnehmer, Antworten. |
 | E14 | API | Vollständig: alles, was die UI kann (Quiz, Personen, Bilder, Sticker, Steuerung, Löschen). Bearer-Token aus Umgebungsvariable. |
 | E15 | Sprache | Deutsch (Standard), Englisch umschaltbar per Flagge. |
 | E16 | Betrieb | Nur HTTP im Container; TLS übernimmt Cloudflare. VPS ist **amd64** → Image nur für linux/amd64. |
-| E17 | Schutz vor Schummeln | Teilnehmende sind IT-affin. Die Lösung darf vor der Auflösung **auf keinem Weg** zum Client gelangen (siehe Epic 6). |
-| E18 | Quiz-PIN und Neustarts | Owner-Erweiterung 2026-12-07: verpflichtende vierstellige PIN; administrative Einladungslinks/QR dürfen sie im URL-Fragment enthalten, öffentlich sichtbare QR nie. Rundenneustart löscht nur deren Wertung; kompletter Reset löscht alle Antworten/Punkte und behält Teilnehmende in der Lobby. |
+| E17 | Schutz vor Schummeln | Teilnehmer sind IT-affin. Die Lösung darf vor der Auflösung **auf keinem Weg** zum Client gelangen (siehe Epic 6). |
+| E18 | Quiz-PIN und Neustarts | Owner-Erweiterung 2026-12-07: verpflichtende vierstellige PIN; Links/QR für Admins und bereits beigetretene Teilnehmer enthalten sie im URL-Fragment, anonyme Besucher erhalten sie nie. Rundenneustart löscht nur deren Wertung; kompletter Reset löscht alle Antworten/Punkte und behält Teilnehmer in der Lobby. |
+| E19 | Auflösung und Finale | Eigener Tipp, Richtigkeit, Zeit (auch falsch), Punkte und Ergebnis-Emoji nach Auflösung. Moderator darf erst dann Original und Spielbild umschalten. Im Finale rangweise Freigabe vom letzten bis zum ersten Platz, Gleichstände gemeinsam; verdeckte Ergebnisse bleiben serverseitig verborgen. |
 
 ### Wertungsregel (bestätigt)
 
@@ -58,7 +59,7 @@ Tempo entscheidet erst bei gleicher Trefferzahl.
   (Cloudflare trennt untätige Verbindungen nach 100 s). Antworten per normalem POST.
 - **Sticker-Editor**: Overlays (Emoji, Position, Größe, Drehung optional) werden als
   Daten gespeichert. Der Server rendert daraus das **Spielbild** und liefert
-  Teilnehmenden **nie das Original** aus (sonst per DevTools aufdeckbar).
+  Teilnehmern **nie das Original** aus (sonst per DevTools aufdeckbar).
 - **Image**: Multi-Stage-Build, `gcr.io/distroless/static:nonroot`, nur linux/amd64.
 - **Konfiguration** (Präfix `QUIZ_`):
   `QUIZ_ADDR`, `QUIZ_DATA_DIR`, `QUIZ_ADMIN_PASSWORD`, `QUIZ_API_TOKEN`, `QUIZ_BASE_URL` (optional), `TZ`.
@@ -110,18 +111,18 @@ Priorität: **MVP** = erste spielbare Version für das Team-Event; **Später** =
 - [x] **Q-20** Editor im Admin: Emoji/Smiley aus Palette auf Bild ziehen, verschieben, skalieren, löschen (Maus + Touch).
 - [x] **Q-21** Overlays speichern (relative Koordinaten 0–1, damit unabhängig von der Anzeigegröße).
 - [x] **Q-22** Serverseitiges Rendern des Spielbilds (Original + Sticker) und Cache-Invalidierung bei Änderung.
-- [x] **Q-23** Teilnehmende erhalten nur das gerenderte Bild; Original nur für Admin.
+- [x] **Q-23** Teilnehmer erhalten nur das gerenderte Bild; Original nur für Admin.
 
 ### Epic 3 – Spielablauf (MVP)
 
 - [x] **Q-30** Nur geöffnete Quiz → Namen/PIN eingeben → „Zum Quiz“ → synchronisierte Lobby bis zur Moderator-Freigabe. Später Beitretende warten bis zur nächsten Freigabe. QR-Codes auf den Übersichten vergrößerbar, als PNG kopierbar/speicherbar; PIN nur in administrativen Einladungen.
 - [x] **Q-31** Teilnehmer-Token im Cookie; Wiedereinstieg nach Reload in den aktuellen Zustand.
 - [x] **Q-32** Moderationsansicht: Start, nächste Runde, Auflösen, Skip, Stopp; Anzeige „x von y haben getippt“.
-- [x] **Q-33** Rundenansicht Teilnehmende: Bild + Begleittext als Sprechblasen-Zitat, Namensliste mit Suche und hervorgehobenem eigenen Tipp, Tipp bis zur Auflösung änderbar, runder Countdown mit konfigurierter Bonuszeit, Tipp-Zähler zwischen Titel und Uhr über dem Bild, grüner/roter Sync-Status. Keine Steuerelemente für den Ablauf.
+- [x] **Q-33** Rundenansicht Teilnehmer: Bild + Begleittext als Sprechblasen-Zitat, Namensliste mit Suche und hervorgehobenem eigenen Tipp, Tipp bis zur Auflösung änderbar, runder Countdown mit konfigurierter Bonuszeit, Tipp-Zähler zwischen Titel und Uhr über dem Bild, grüner/roter Sync-Status. Keine Steuerelemente für den Ablauf.
 - [x] **Q-34** Live-Synchronisation per SSE: Zustandswechsel, Tipp-Zähler, Countdown-Start (Serverzeit), Heartbeat.
 - [x] **Q-35** Antwortzeit serverseitig messen (Rundenstart → Eingang des letzten Tipps), nicht vom Client. Tipps nach Auflösung werden abgewiesen.
-- [x] **Q-36** Auflösung: Bild, richtiger Name, Begleittext, eigene Antwort richtig/falsch, Zwischenstand (Top 10 + eigener Platz).
-- [x] **Q-37** Endauswertung: Rangliste (Punkte, Treffer, Zeit), Siegerehrung Top 3.
+- [x] **Q-36** Auflösung: Bild, richtiger Name, Begleittext, eigener Tipp mit richtig/falsch/kein Tipp, Reaktionszeit, Basis-/Bonuspunkte und Emoji. Zwischenstände Top 10 + eigener Platz, außer nach dem letzten Bild vor der Siegerehrung.
+- [x] **Q-37** Endauswertung: Podest für die ersten drei Ränge, Restliste und Detailtabelle. Moderator deckt die Ränge von hinten auf, Gleichstände gemeinsam. Keine Übertragung noch verdeckter Platzierungen; Zeit- und Punkteverteilung je Spieler und Bild, auch für falsche Tipps.
 
 ### Epic 4 – API (MVP)
 
@@ -132,6 +133,8 @@ Priorität: **MVP** = erste spielbare Version für das Team-Event; **Später** =
 
 - [x] **Q-38** Auf Owner-Wunsch (2026-12-07) in die Moderation integriert statt separater Präsentationsansicht: Bild, Begleittext, Countdown, Tipp-Zähler, nach Auflösung Name + Zwischenstand, am Ende Siegerehrung. Zeigt **nie** die Lösung vor der Auflösung.
 - [x] **Q-39** Moderationsansicht so gestalten, dass sie gefahrlos geteilt werden kann: Lösung standardmäßig verborgen, nur per bewusstem Klick kurz einblendbar (oder Moderation in eigenem Fenster).
+      Original-Umschalter und zugehöriger Bildabruf erst nach Auflösung; kein
+      Verwaltungslink im Moderations-Steuerbereich.
 
 ### Epic 5 – Qualität und Betrieb (MVP)
 
@@ -142,11 +145,11 @@ Priorität: **MVP** = erste spielbare Version für das Team-Event; **Später** =
 
 ### Epic 6 – Schutz vor Schummeln (MVP)
 
-Annahme: Teilnehmende nutzen DevTools, lesen Netzwerkverkehr mit, raten URLs und
+Annahme: Teilnehmer nutzen DevTools, lesen Netzwerkverkehr mit, raten URLs und
 schreiben eigene Requests. Die Lösung ist erst nach der Auflösung öffentlich.
 
 **Lösung verlässt den Server nicht zu früh**
-- [x] **Q-70** Runden-Daten an Teilnehmende enthalten **keine** Lösung: keine Person-ID, kein Name, kein Hinweis im HTML, in SSE-Events, Attributen, Kommentaren oder JS-Variablen. Die Lösung wird erst mit dem Auflösungs-Event gesendet.
+- [x] **Q-70** Runden-Daten an Teilnehmer enthalten **keine** Lösung: keine Person-ID, kein Name, kein Hinweis im HTML, in SSE-Events, Attributen, Kommentaren oder JS-Variablen. Die Lösung wird erst mit dem Auflösungs-Event gesendet.
 - [x] **Q-71** Antwort auf einen Tipp sagt **nicht**, ob er richtig ist (sonst könnte man durch Ändern alle Namen durchprobieren). Nur „gespeichert“.
 - [x] **Q-72** „x von y haben getippt“ zeigt nur die Anzahl, **keine Verteilung** auf Namen vor der Auflösung.
 - [x] **Q-73** Namensliste immer alphabetisch und für alle Runden identisch (keine Reihenfolge-Hinweise).
@@ -166,7 +169,7 @@ schreiben eigene Requests. Die Lösung ist erst nach der Auflösung öffentlich.
 - [x] **Q-83** Eingaben überall escapen (templ), strikte CSP ohne Inline-Skripte, keine externen Ressourcen, CSRF-Schutz für alle zustandsändernden Admin-Requests.
 
 **Nachweis**
-- [x] **Q-84** Automatisierter Test „kein Leak“: spielt eine Runde durch und durchsucht **alle** Antworten an Teilnehmende (HTML, JSON, SSE, Bild-Bytes/Metadaten) vor der Auflösung nach Name und ID der Lösung.
+- [x] **Q-84** Automatisierter Test „kein Leak“: spielt eine Runde durch und durchsucht **alle** Antworten an Teilnehmer (HTML, JSON, SSE, Bild-Bytes/Metadaten) vor der Auflösung nach Name und ID der Lösung.
 - [x] **Q-85** Test: künftige Bild-URLs und Original-URLs liefern 403/404; Tipp-Antwort ist für richtig und falsch byte-gleich.
 
 Nachweispräzisierung zu Q-70/Q-84: E6 verlangt ausdrücklich die vollständige

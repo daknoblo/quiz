@@ -79,7 +79,7 @@ templ Game(lang, mode, qid string) {
 				<button data-control="stop" class="danger">{ tr(lang, "Beenden", "Stop") }</button>
 				<button data-control="restart" class="secondary">{ tr(lang, "Runde neu starten", "Restart round") }</button>
 				<button data-control="reset" class="danger">{ tr(lang, "Quiz zurücksetzen", "Reset quiz") }</button>
-				<a href={ "/admin/quizzes/" + qid } target="_blank" rel="noopener">{ tr(lang, "Verwaltung (separates Fenster) ↗", "Manage (separate window) ↗") }</a>
+				<button id="toggle-original" class="secondary" disabled>{ tr(lang, "Original anzeigen", "Show original") }</button>
 			</section>
 		}
 		<section id="quiz-overview" class="card">
@@ -90,21 +90,20 @@ templ Game(lang, mode, qid string) {
 					<dl class="quiz-stats">
 						<div><dt>{ tr(lang, "Bilder", "Pictures") }</dt><dd id="overview-images"></dd></div>
 						<div><dt>{ tr(lang, "Personen zur Auswahl", "People to choose from") }</dt><dd id="overview-persons"></dd></div>
-						<div><dt>{ tr(lang, "Teilnehmende", "Participants") }</dt><dd id="overview-players"></dd></div>
+						<div><dt>{ tr(lang, "Teilnehmer", "Participants") }</dt><dd id="overview-players" role="status"></dd></div>
 					</dl>
 					<p id="overview-phase" class="muted"></p>
-					<p id="live-player-count" class="joined-as" role="status"></p>
 				</div>
 				<figure class="share-qr">
 					<button type="button" class="qr-trigger" data-qr aria-label={ tr(lang, "QR-Code vergrößern", "Enlarge QR code") }>
 						if mode == "moderate" {
-							<img src={ "/public/quizzes/" + qid + "/qr?include_pin=1" } width="160" height="160" alt={ tr(lang, "QR-Code mit Quiz-PIN", "QR code with quiz PIN") }/>
+							<img id="overview-qr" src={ "/public/quizzes/" + qid + "/qr?include_pin=1" } width="160" height="160" alt={ tr(lang, "QR-Code mit Quiz-PIN", "QR code with quiz PIN") }/>
 						} else {
-							<img src={ "/public/quizzes/" + qid + "/qr" } width="160" height="160" alt={ tr(lang, "QR-Code zum Beitrittslink dieses Quiz", "QR code for this quiz's join link") }/>
+							<img id="overview-qr" src={ "/public/quizzes/" + qid + "/qr" } width="160" height="160" alt={ tr(lang, "QR-Code zum Beitrittslink dieses Quiz", "QR code for this quiz's join link") }/>
 						}
 					</button>
 					<figcaption>{ tr(lang, "Scannen & mitspielen", "Scan & join") }</figcaption>
-					<a href={ "/play/" + qid }>{ tr(lang, "Teilnahmelink", "Join link") }</a>
+					<a data-join-link href={ "/play/" + qid }>{ tr(lang, "Teilnahmelink", "Join link") }</a>
 				</figure>
 			</div>
 			<section class="rules">
@@ -135,7 +134,10 @@ templ Game(lang, mode, qid string) {
 		<section id="round-panel" hidden>
 			<div class="photo-frame"><img id="game-image" alt={ tr(lang, "Rätselbild", "Quiz image") }/></div>
 			<blockquote id="companion" class="companion" hidden></blockquote>
-			<div id="reveal-panel" class="card reveal" hidden><h2 id="solution"></h2><p id="correctness"></p></div>
+			<div id="reveal-panel" class="card reveal" hidden>
+				<div class="result-heading"><span id="result-icon" class="result-icon" aria-hidden="true"></span><h2 id="solution"></h2></div>
+				<p id="correctness"></p><p id="guess-detail"></p><p id="round-award" class="muted"></p>
+			</div>
 			<div id="answer-panel">
 				<label for="person-filter">{ tr(lang, "Wer ist auf dem Foto?", "Who is in the photo?") }</label>
 				<input type="search" id="person-filter" placeholder={ tr(lang, "Namen suchen …", "Search names …") } autocomplete="off"/>
@@ -147,13 +149,24 @@ templ Game(lang, mode, qid string) {
 		<p id="phase-message" class="notice" hidden></p>
 		<section id="score-panel" hidden>
 			<h2 id="score-title"></h2>
+			<div id="finale-controls" class="card" hidden>
+				<p id="finale-status" role="status"></p>
+				if mode == "moderate" {
+					<button data-control="reveal-result">{ tr(lang, "Nächsten Platz aufdecken", "Reveal next place") }</button>
+				}
+			</div>
 			<div id="podium" class="grid podium"></div>
+			<div id="remaining-players" class="remaining-players"></div>
 			<div class="table-wrap">
 				<table>
-					<thead><tr><th>#</th><th>{ tr(lang, "Name", "Name") }</th><th>{ tr(lang, "Punkte", "Points") }</th><th>{ tr(lang, "Treffer", "Hits") }</th><th>{ tr(lang, "Zeit (Treffer)", "Time (correct guesses)") }</th></tr></thead>
+					<thead><tr><th>#</th><th>{ tr(lang, "Teilnehmer", "Player") }</th><th>{ tr(lang, "Treffer", "Hits") }</th><th>{ tr(lang, "Trefferzeit", "Correct-guess time") }</th><th>{ tr(lang, "Zeit aller Tipps", "All-guess time") }</th><th>{ tr(lang, "Basispunkte", "Base points") }</th><th>{ tr(lang, "Zeitbonus", "Speed bonus") }</th><th>{ tr(lang, "Gesamtpunkte", "Total points") }</th><th>{ tr(lang, "Details", "Details") }</th></tr></thead>
 					<tbody id="standings"></tbody>
 				</table>
 			</div>
+			<p class="muted">{ tr(lang, "Für die Rangfolge zählt bei gleicher Treffer- und Punktzahl nur die Zeit richtiger Tipps. Zeiten falscher Tipps bleiben separat gespeichert.", "When hits and points are equal, only correct-guess time affects ranking. Incorrect-guess times are kept separately.") }</p>
+			<section id="result-details" class="card" hidden>
+				<h3 id="result-player-title"></h3><div id="round-results" class="table-wrap"></div>
+			</section>
 		</section>
 	</section>
 }
@@ -203,12 +216,12 @@ templ Admin(lang, qid string) {
 				</div>
 				<div class="row">
 					<a class="button" href={ "/moderate/" + qid } target="_blank" rel="noopener">{ tr(lang, "Moderation ↗", "Moderation ↗") }</a>
-					<a href={ "/play/" + qid } target="_blank" rel="noopener">{ tr(lang, "Teilnahmelink ↗", "Join link ↗") }</a>
+					<a data-join-link aria-disabled="true" target="_blank" rel="noopener">{ tr(lang, "Teilnahmelink ↗", "Join link ↗") }</a>
 					<button id="restart-round" class="secondary">{ tr(lang, "Runde neu starten", "Restart round") }</button>
 					<button id="reset-quiz" class="danger">{ tr(lang, "Gesamtes Quiz zurücksetzen", "Reset entire quiz") }</button>
 					<button id="delete-quiz" class="danger">{ tr(lang, "Quiz vollständig löschen", "Delete quiz and all data") }</button>
 				</div>
-				<details class="participant-tools"><summary>{ tr(lang, "Teilnehmende zurücksetzen", "Reset participants") } · <span id="participant-count">0</span></summary><p class="muted">{ tr(lang, "Entfernen löscht alle Antworten und Punkte dieser Person und gibt den Namen frei.", "Removing a participant deletes their answers and score and releases their name.") }</p><div id="participant-list"></div></details>
+				<details class="participant-tools"><summary>{ tr(lang, "Teilnehmer zurücksetzen", "Reset participants") } · <span id="participant-count">0</span></summary><p class="muted">{ tr(lang, "Entfernen löscht alle Antworten und Punkte dieser Person und gibt den Namen frei.", "Removing a participant deletes their answers and score and releases their name.") }</p><div id="participant-list"></div></details>
 			</section>
 			<p id="content-lock" class="notice" hidden>{ tr(lang, "Quiz gestartet: Personen, Bilder und Sticker sind eingefroren.", "Quiz started: people, images and stickers are locked.") }</p>
 			<section class="card">

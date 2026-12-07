@@ -153,7 +153,7 @@ func TestNoSolutionLeakAcrossParticipantResponses(t *testing.T) {
 	if revealed.Reveal == nil || revealed.Reveal.Name != solution.Name {
 		t.Fatal("solution not sent after reveal")
 	}
-	if revealed.Standings[0].Hits != 1 {
+	if !revealed.Reveal.Correct || revealed.Reveal.Points < 1000 {
 		t.Fatal("revealed answer not counted")
 	}
 }

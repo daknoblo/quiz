@@ -1,7 +1,7 @@
 # quiz
 
 Ein moderiertes Bilderrätsel fürs Team: alte Fotos erkennen, gemeinsam tippen und
-am Ende die Rangliste feiern. Bis zu **30 Teilnehmende je Quiz**, ohne Konto.
+am Ende die Rangliste feiern. Bis zu **30 Teilnehmer je Quiz**, ohne Konto.
 Deutsch und Englisch, Desktop und Mobilgeräte; keine CDNs oder externen Schriften.
 Go 1.27.4, templ, SQLite ohne CGO, Vanilla JavaScript.
 
@@ -93,18 +93,22 @@ Admin-Sessions werden absichtlich nicht zwischen mehreren Prozessen geteilt.
    einem eigenen Fenster öffnen. Für die Bildschirmfreigabe ausschließlich die
    Moderation verwenden, nie die Verwaltung mit Lösungen/Originalen. Eine
    gesonderte Präsentationsansicht gibt es nicht mehr.
-   Der Admin-Teilnahmelink und Admin-QR-Code enthalten die PIN. Ein Klick auf den
+   Teilnahmelinks und QR-Codes für Admins und bereits beigetretene Teilnehmer
+   enthalten immer die PIN; das Formular übernimmt sie automatisch. Ein Klick auf den
    QR-Code öffnet eine mindestens doppelt große Ansicht mit **„QR-Code kopieren“**
    zum Einfügen als Bild im Chat. Bei fehlender Clipboard-Unterstützung bleibt
    **„Bild speichern“** verfügbar; Kopieren benötigt HTTPS oder einen lokalen
    sicheren Browser-Kontext.
 5. Start → Auflösen → Nächste Runde. Überspringen gibt keine Punkte und verrät
-   keine Lösung; Beenden überspringt eine noch aktive Runde und zeigt den Endstand.
-   Nach der letzten aufgelösten Runde führt „Nächste Runde“ zur Siegerehrung.
+   keine Lösung; Beenden überspringt eine noch aktive Runde und öffnet die Siegerehrung.
+   Nach dem letzten aufgelösten Bild führt **„Zum Finale“** dorthin. Der letzte
+   Zwischenstand wird bewusst nicht mehr ausgegeben, damit die Sieger nicht vorab
+   feststehen. Über **„Nächsten Platz aufdecken“** gibt der Moderator die Plätze
+   vom letzten bis zum ersten Rang frei; Gleichstände werden gemeinsam aufgedeckt.
    **„Runde neu starten“** entfernt nur Tipps und Punkte der aktuellen Bildrunde,
    startet deren Uhr neu und gibt das Bild erneut frei; frühere Runden bleiben
    erhalten. **„Gesamtes Quiz zurücksetzen“** entfernt alle Antworten/Punkte und
-   bringt dieselben Teilnehmenden wieder in die Lobby. Beide Aktionen benötigen
+   bringt dieselben Teilnehmer wieder in die Lobby. Beide Aktionen benötigen
    eine ausdrückliche Bestätigung. Einzelne Teilnahmen können ebenfalls oben in
    den Einstellungen entfernt werden.
 
@@ -115,7 +119,7 @@ werden. Auch bei einem geteilten Direktlink geben neue Mitspielende zunächst
 ihren Namen und die vierstellige PIN ein. **„Zum Quiz“** meldet sie an und bringt
 sie in die **Lobby** mit Bildanzahl, Personenanzahl, aktueller Teilnehmerzahl und
 Wertungsregeln. Erst der Moderator gibt das erste Bild frei; alle berechtigten
-Teilnehmenden erhalten es synchron per SSE. Wer während einer freigegebenen
+Teilnehmer erhalten es synchron per SSE. Wer während einer freigegebenen
 Bildrunde neu beitritt, wartet bis zur nächsten Runde oder einer ausdrücklich
 neu gestarteten Bildrunde. Das betrifft auch direkte Bildabrufe und eigene
 Antwort-Requests: Die Sperre wird auf dem Server durchgesetzt.
@@ -128,10 +132,31 @@ will, muss über den Teilnahmelink mit einem Spielernamen beitreten. Der
 **Moderator beobachtet ohne eigene Wertung** und sieht dieselbe Quizansicht samt
 Namensauswahl, ergänzt um die Steuerung; seine Auswahlfelder sind nicht bedienbar.
 Auch die Antworten der Moderations-Steuerung enthalten keine vorzeitige Lösung.
+Der Umschalter **„Original anzeigen“** wird erst nach der Auflösung aktiv.
+Der entsprechende Moderations-Bildpfad verweigert Originalabrufe vorher und nach
+einem Rundenwechsel auch serverseitig. Nach „Nächste Runde“ erscheint automatisch
+wieder das gerenderte Rätselbild.
+
+Nach jeder Auflösung sieht ein Teilnehmer seinen letzten Tipp, den richtigen
+Namen, richtig/falsch bzw. „kein Tipp“, seine Reaktionszeit und die Verteilung
+aus Basis- und Bonuspunkten. Richtige Tipps werden mit 🍾, falsche/verpasste mit 😢
+markiert. **Auch falsche Tippzeiten bleiben gespeichert**; für den Rang-Tiebreaker
+zählt weiterhin ausschließlich die Zeit richtiger Tipps.
+
+Im Finale stehen die ersten drei Ränge auf einem Podest, weitere Spieler darunter.
+Noch verdeckte Platzierungen werden weder als HTML noch in JSON/SSE an die
+Teilnehmer- oder Moderationsansicht geschickt; auch Detail-Endpunkte bleiben
+bis zur Freigabe gesperrt. Der Fortschritt wird in SQLite gespeichert und nach
+Reload/Neustart fortgesetzt. Die Tabelle zeigt Treffer, Trefferzeit, Zeit aller
+abgegebenen Tipps (auch falsche/übersprungene), Basis-, Bonus- und Gesamtpunkte.
+**„Bilddetails“** schlüsselt jeden freigegebenen Spieler zusätzlich je Runde auf;
+übersprungene Bilder verraten dabei keine Lösung.
 
 QR-Codes werden ausschließlich lokal auf dem Server erzeugt und verweisen auf
 den Teilnahmelink, ohne Teilnehmer-Tokens oder Spielernamen. **Öffentliche**
-QR-Codes enthalten nie die PIN, administrative QR-Codes können sie enthalten.
+Links/QR-Codes für noch nicht beigetretene Besucher enthalten nie die PIN.
+Admins und bereits beigetretene Teilnehmer erhalten PIN-haltige Einladungen,
+auch in der Quiz-Übersicht und der öffentlichen Quiz-Liste nach erfolgtem Beitritt.
 Die PIN steht im URL-Fragment (`#pin=0123`), wird im Beitrittsformular übernommen
 und anschließend aus der Adressleiste entfernt; das Fragment wird nicht als
 HTTP-URL an Server oder Proxy geschickt. In Produktion muss
@@ -236,7 +261,7 @@ Bei optionalen Named Volumes löscht `down -v` dagegen deren Inhalte.
 
 Vollständiger Vertrag: [`docs/openapi.yaml`](docs/openapi.yaml), Basis `/api/v1`.
 Alle Endpunkte benötigen `Authorization: Bearer <QUIZ_API_TOKEN>`. Dieses Token
-ist **administrativ** und darf nie an Teilnehmende oder in Browser-JavaScript.
+ist **administrativ** und darf nie an Teilnehmer oder in Browser-JavaScript.
 Verglichen wird in konstanter Zeit; Fehler sind JSON mit `error` und passendem
 HTTP-Status (400/401/403/404/409/413/429/500).
 Unberechtigte Zugriffe auf Originale und Admin-Vorschaubilder liefern bewusst
@@ -251,8 +276,8 @@ Unberechtigte Zugriffe auf Originale und Admin-Vorschaubilder liefern bewusst
 | Teilen | `GET …/share` (Link mit PIN), `GET …/qr?include_pin=1` (PNG mit PIN) |
 | Geschützte Admin-Bilder | `GET …/images/{image}/original`, `GET …/images/{image}/thumbnail` |
 | Sticker | `GET/POST/PUT …/images/{image}/stickers`, `GET/PUT/DELETE …/stickers/{sticker}` |
-| Moderation | `POST …/control/{start\|next\|reveal\|skip\|stop\|restart\|reset}` |
-| Ergebnisse/Teilnahme | `GET …/results`, `GET …/participants`, `DELETE …/participants/{participant}` |
+| Moderation | `POST …/control/{start\|next\|reveal\|skip\|stop\|restart\|reset\|reveal-result}` |
+| Ergebnisse/Teilnahme | `GET …/results`, `GET …/results/{participant}`, `GET …/participants`, `DELETE …/participants/{participant}` |
 
 `PUT` auf Metadaten enthält Person-ID und Text; Quiz-Metadaten erlauben einzelne
 Felder `title`, `open`, `pin` (genau vier Ziffern) und `bonus_seconds` (1–600).
@@ -292,10 +317,15 @@ noch Steuerung. Öffentliche Antwort auf jeden gültigen Tipp ist bytegleich
 für bereits Beigetretene und Admins sichtbar. Moderations-Zustand und -SSE liegen
 separat unter `/moderate/{quiz}/state` bzw. `/events` und benötigen eine
 Admin-Session; Admin-Cookies allein ersetzen keine Teilnehmer-Anmeldung.
-`include_pin=1` ist nur mit Admin-Session oder gültigem API-Token erlaubt,
+`include_pin=1` ist nur nach Quiz-Beitritt, mit Admin-Session oder gültigem API-Token erlaubt,
 niemals anonym. Nach zehn falschen PINs je Quiz/Origin-IP wird der Beitritt
 für zehn Minuten gesperrt. Eine PIN-Änderung beendet bestehende Teilnahmen
 nicht; diese können vom Admin gezielt entfernt werden.
+`GET /public/quizzes/{quiz}/share` liefert nach Beitritt den PIN-haltigen
+Einladungslink; solche Links werden auch im eigenen Zustand/SSE aktualisiert.
+`GET …/results/{participant}` ist unter `/public/quizzes/{quiz}` bzw.
+`/moderate/{quiz}` nur für bereits aufgedeckte Finalplätze zugänglich.
+Die administrative Bearer-API bleibt für den Owner vollständig lesbar.
 
 ### Ordnerimport mit `quizctl`
 

@@ -75,6 +75,7 @@
   const updateShare = async () => {
     const share = await api(base + "/share");
     $("share-link").value = share.url;
+    document.querySelectorAll("[data-join-link]").forEach((a) => { a.href = share.url; a.removeAttribute("aria-disabled"); });
     $("admin-qr").src = `/public/quizzes/${qid}/qr?include_pin=1&v=${Date.now()}`;
   };
   const refresh = async () => {
@@ -274,7 +275,7 @@
   const reset = async (action) => {
     const message = action === "restart"
       ? t("Aktuelle Bildrunde neu starten? Ihre Antworten und Punkte werden gelöscht, die Uhr beginnt neu.", "Restart this picture round? Its answers and points are deleted and the timer restarts.")
-      : t("Gesamtes Quiz zurücksetzen? Alle Antworten und Punkte werden gelöscht; Teilnehmende bleiben in der Lobby.", "Reset the entire quiz? All answers and points are deleted; participants stay in the lobby.");
+      : t("Gesamtes Quiz zurücksetzen? Alle Antworten und Punkte werden gelöscht; Teilnehmer bleiben in der Lobby.", "Reset the entire quiz? All answers and points are deleted; participants stay in the lobby.");
     if (!confirm(message)) return;
     await mutate(() => api(base + "/control/" + action, "POST"));
   };

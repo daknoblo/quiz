@@ -54,6 +54,7 @@ html[data-theme="dark"] {
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--cp-bg); color: var(--cp-text); font: 16px/1.5 "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif; }
 a { color: var(--cp-link); text-underline-offset: 3px; }
+[data-join-link][aria-disabled="true"] { pointer-events: none; opacity: .5; }
 button, input, textarea, select { font: inherit; }
 button, .button { border: 1px solid var(--cp-accent); border-radius: .625rem; background: var(--cp-accent); color: var(--cp-accent-fg); padding: 10px 16px; cursor: pointer; text-decoration: none; }
 button:hover, .button:hover { background: var(--cp-accent-hover); }
@@ -174,8 +175,26 @@ footer { color: var(--cp-text-muted); padding: 24px 32px; text-align: center; fo
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { padding: 12px 16px; border-bottom: 1px solid var(--cp-border); text-align: left; white-space: nowrap; }
 tr.own { background: var(--cp-accent-soft); font-weight: 700; }
-.podium .card { border-color: var(--cp-accent); text-align: center; }
-.podium strong { font-size: 1.75rem; }
+.result-heading { display: flex; align-items: center; gap: 16px; }
+.result-icon { font-size: 3rem; line-height: 1; }
+.result-correct { border-color: var(--cp-success); }
+.result-incorrect { border-color: var(--cp-danger); }
+.podium { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 16px; margin: 28px 0; }
+.podium:has(> .podium-step:only-child) { grid-template-columns: minmax(0, 340px); justify-content: center; }
+.podium:has(> .podium-step:nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.podium-step { min-width: 0; text-align: center; }
+.podium-people { display: flex; flex-direction: column; justify-content: center; gap: 12px; min-height: 120px; padding: 16px 12px; border: 1px solid var(--cp-border); border-radius: 16px 16px 0 0; background: var(--cp-surface); overflow-wrap: anywhere; }
+.podium-people > strong { font-size: 2rem; }
+.podium-person strong { display: block; font-size: clamp(.95rem, 2vw, 1.4rem); }
+.podium-people p { font-size: .875rem; margin: 4px 0 0; }
+.podium-platform { display: grid; place-items: center; border: 1px solid var(--cp-accent); border-radius: 0 0 .625rem .625rem; color: var(--cp-accent); background: var(--cp-accent-soft); font-size: 2rem; font-weight: 750; }
+.podium-rank-1 .podium-platform { height: 180px; }
+.podium-rank-2 .podium-platform { height: 140px; }
+.podium-rank-3 .podium-platform { height: 100px; }
+.remaining-players { margin-bottom: 24px; }
+.ranking-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 8px; padding: 12px 16px; border: 1px solid var(--cp-border); border-radius: .625rem; background: var(--cp-surface); }
+.ranking-row strong { min-width: 0; overflow-wrap: anywhere; }
+.ranking-row span { flex-shrink: 0; }
 .controls p { width: 100%; margin-bottom: 0; }
 .photo-card img { width: 100%; height: 160px; object-fit: contain; background: var(--cp-surface-soft); border-radius: .625rem; }
 .person-row, .participant-row { border-top: 1px solid var(--cp-border); padding: 12px 0; }
@@ -195,6 +214,8 @@ code { font-family: Consolas, "Courier New", Courier, monospace; }
   .live-status { width: 112px; }
   .sync-badge { font-size: .75rem; padding: 4px 6px; }
   .timer { width: 80px; height: 80px; border-width: 6px; }
+  .podium { gap: 8px; }
+  .podium-people { padding: 12px 8px; }
   .guess-stat { width: 76px; padding: 8px; font-size: .8rem; }
   .overview-grid { grid-template-columns: 1fr; }
   .settings-grid, .settings-values { grid-template-columns: 1fr; }

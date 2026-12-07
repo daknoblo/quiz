@@ -18,14 +18,15 @@ const (
 )
 
 type QuizMeta struct {
-	ID           string   `json:"id"`
-	Title        string   `json:"title"`
-	Open         bool     `json:"open"`
-	Phase        string   `json:"phase"`
-	Current      string   `json:"current_round,omitempty"`
-	PIN          string   `json:"pin"`
-	BonusSeconds int      `json:"bonus_seconds"`
-	ContentOrder []string `json:"content_order"`
+	ID              string   `json:"id"`
+	Title           string   `json:"title"`
+	Open            bool     `json:"open"`
+	Phase           string   `json:"phase"`
+	Current         string   `json:"current_round,omitempty"`
+	PIN             string   `json:"pin"`
+	BonusSeconds    int      `json:"bonus_seconds"`
+	ContentOrder    []string `json:"content_order"`
+	RevealedResults []string `json:"revealed_results,omitempty"`
 }
 
 type Quiz struct {
@@ -86,12 +87,16 @@ type Answer struct {
 }
 
 type Standing struct {
-	Rank   int    `json:"rank"`
-	ID     string `json:"participant_id"`
-	Name   string `json:"name"`
-	Points int    `json:"points"`
-	Hits   int    `json:"hits"`
-	Time   int64  `json:"time_ms"`
+	Rank        int    `json:"rank"`
+	ID          string `json:"participant_id"`
+	Name        string `json:"name"`
+	Points      int    `json:"points"`
+	Hits        int    `json:"hits"`
+	Time        int64  `json:"time_ms"`
+	TotalTime   int64  `json:"total_time_ms"`
+	Attempts    int    `json:"attempts"`
+	BasePoints  int    `json:"base_points"`
+	BonusPoints int    `json:"bonus_points"`
 }
 
 func newID() string {
@@ -155,25 +160,23 @@ func (q *Quiz) standings() []Standing {
 	for _, p := range q.Participants {
 		row := Standing{ID: p.ID, Name: p.Name}
 		for _, r := range q.Rounds {
-			photo := q.photo(r.ImageID)
-			if r.Status != "revealed" || photo == nil {
+			if r.Status != "revealed" && r.Status != "skipped" {
 				continue
 			}
 			for _, a := range r.Answers {
-				if a.PlayerID == p.ID && a.PersonID == photo.PersonID {
-					row.Hits++
-					seconds := r.BonusSeconds
-					if seconds == 0 {
-						seconds = q.BonusSeconds
+				if a.PlayerID == p.ID {
+					row.Attempts++
+					row.TotalTime += a.Elapsed
+					if awarded := q.answerPoints(r, a); awarded > 0 {
+						row.Hits++
+						row.Points += awarded
+						row.Time += a.Elapsed
 					}
-					if seconds == 0 {
-						seconds = DefaultBonusSeconds
-					}
-					row.Points += points(a.Elapsed, seconds)
-					row.Time += a.Elapsed
 				}
 			}
 		}
+		row.BasePoints = row.Hits * 1000
+		row.BonusPoints = row.Points - row.BasePoints
 		result = append(result, row)
 	}
 	sort.SliceStable(result, func(i, j int) bool {
@@ -204,8 +207,11 @@ func (q *Quiz) control(action string, now time.Time) error {
 	q.defaults()
 	r := q.round()
 	switch action {
+	case "reveal-result":
+		return q.revealNextResult()
 	case "reset":
 		q.Phase, q.Current, q.Rounds = "lobby", "", []Round{}
+		q.RevealedResults = nil
 		for i := range q.Participants {
 			q.Participants[i].BlockedRound = ""
 		}
@@ -216,6 +222,7 @@ func (q *Quiz) control(action string, now time.Time) error {
 		r.ID, r.Media, r.Started = newID(), newID(), now.UnixMilli()
 		r.Status, r.Answers, r.BonusSeconds = "question", []Answer{}, q.BonusSeconds
 		q.Current, q.Phase = r.ID, "question"
+		q.RevealedResults = nil
 	case "start", "next":
 		if action == "start" && q.Phase != "lobby" {
 			return problem(409, "Quiz wurde bereits gestartet / quiz already started")
@@ -229,6 +236,7 @@ func (q *Quiz) control(action string, now time.Time) error {
 		index := len(q.Rounds)
 		if index >= len(q.Images) {
 			q.Phase = "finished"
+			q.RevealedResults = nil
 			return nil
 		}
 		sort.Slice(q.Images, func(i, j int) bool { return q.Images[i].Order < q.Images[j].Order })
@@ -252,6 +260,7 @@ func (q *Quiz) control(action string, now time.Time) error {
 			r.Status = "skipped"
 		}
 		q.Phase = "finished"
+		q.RevealedResults = nil
 	default:
 		return problem(400, "Unbekannte Aktion / unknown action")
 	}
