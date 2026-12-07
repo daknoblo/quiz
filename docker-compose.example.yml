@@ -4,9 +4,15 @@ services:
     container_name: quiz
     restart: unless-stopped
     ports:
-      - "8080:8080"
-    env_file: .env
+      - 127.0.0.1:8100:8080
+    environment:
+      QUIZ_ADMIN_PASSWORD: "${QUIZ_ADMIN_PASSWORD:?mind. 16 Zeichen in .env setzen}"
+      QUIZ_API_TOKEN: "${QUIZ_API_TOKEN:?mind. 32 Zeichen in .env setzen}"
+      QUIZ_BASE_URL: "${QUIZ_BASE_URL:?öffentliche HTTPS-Origin in .env setzen}"
     volumes:
-      - quiz-data:/data
-volumes:
-  quiz-data:
+      - ./appdata:/appdata
+    networks:
+      - docker_global
+networks:
+  docker_global:
+    external: true

@@ -19,11 +19,17 @@ unset GHCR_READ_TOKEN
 cp .env.example .env
 openssl rand -hex 24  # separater Wert für QUIZ_ADMIN_PASSWORD
 openssl rand -hex 32  # separater Wert für QUIZ_API_TOKEN
-# Die beiden Werte in .env eintragen; .env ist von Git ausgeschlossen.
+# Beide Werte und die öffentliche HTTPS-Origin in .env eintragen.
+chmod 600 .env
+docker network inspect docker_global >/dev/null 2>&1 || docker network create docker_global
 docker compose -f docker-compose.example.yml up -d
 ```
 
-Danach: <http://localhost:8080>, Verwaltung: <http://localhost:8080/admin>.
+Die öffentliche HTTPS-Origin führt zum Reverse-Proxy, Verwaltung unter `/admin`.
+Ein Proxy im externen Netz `docker_global` erreicht **`quiz:8080`**; ihn separat
+an dieses Netz anschließen. Der Host-Port **`127.0.0.1:8100`** ist ausschließlich
+lokal erreichbar, nicht öffentlich. Für einen reinen lokalen HTTP-Test
+`QUIZ_BASE_URL=http://127.0.0.1:8100` setzen und <http://127.0.0.1:8100> öffnen.
 Das Image ist ausschließlich **linux/amd64**; auf Apple Silicon benötigt Docker
 die übliche amd64-Emulation und
 `DOCKER_DEFAULT_PLATFORM=linux/amd64 docker compose -f docker-compose.example.yml up -d`.
@@ -34,26 +40,35 @@ docker build --platform linux/amd64 -t ghcr.io/daknoblo/quiz:dev .
 docker compose -f docker-compose.example.yml up -d --pull never
 ```
 
-Ein frisches, leeres Named Volume übernimmt `/data` samt Besitzer UID/GID `65532`
-direkt aus dem Image; ein Init-Container ist nicht nötig. Die Anwendung läuft als
-distroless/static nonroot, ohne Shell oder setuid-Binaries und ohne effektive
-Linux-Capabilities. Sie schreibt ausschließlich ins Volume `quiz-data` unter
-`/data`. Multipart-Uploads bleiben innerhalb des 13-MiB-Request-Limits im Speicher;
+**Kein manuelles Anlegen oder Chownen von `./appdata` nötig.** Docker erstellt
+einen fehlenden Bind-Mount als root. Der kleine Go-Entrypoint `/container-init`
+(Muster aus `vorsorge`/`transfer`) startet deshalb kurz als root, legt das
+Datenverzeichnis linksicher an und setzt rekursiv UID/GID `65532`: Verzeichnisse
+0700, reguläre Dateien 0600. Symlinks (auch im Verzeichnispfad), mehrfach
+hartverlinkte Dateien und Spezialdateien werden abgelehnt, nicht verfolgt.
+Danach entfernt es Zusatzgruppen, setzt GID und UID auf 65532 und ersetzt sich
+per `exec` durch `/app/quiz`. Der App-Prozess ist somit nonroot PID 1; es gibt
+keinen root-HTTP-Server oder zusätzlichen Init-Container.
+
+Ein explizites Nicht-root-`user:` überspringt die Vorbereitung und behält diese
+Identität unverändert; dafür muss der Mount bereits für diese UID beschreibbar
+sein. Named Volumes funktionieren ebenfalls mit automatischer Vorbereitung.
+Bei Fehlern zu unsicheren Einträgen nicht einfach Daten löschen.
+Die distroless-Anwendung enthält keine Shell oder setuid-Binaries und schreibt
+ausschließlich unter **`/appdata`**. Multipart-Uploads bleiben innerhalb des
+13-MiB-Request-Limits im Speicher;
 SQLite hält temporäre Tabellen und Sortierdaten durch `temp_store=MEMORY` im RAM.
-Ein `/tmp`-Mount ist nicht erforderlich. Das Image funktioniert auch mit
-optionalem `read_only: true`; Compose benötigt keine zusätzlichen
-Security-Optionen.
+`TMPDIR` und `SQLITE_TMPDIR` zeigen ebenfalls auf `/appdata`; ein `/tmp`-Mount
+ist nicht erforderlich. Optionales `read_only: true` funktioniert mit dem
+beschreibbaren Daten-Mount. Die Root-Init benötigt die normalen
+`CHOWN`-/`DAC_OVERRIDE`-/`FOWNER`-/`SETUID`-/`SETGID`-Capabilities;
+`cap_drop: [ALL]` setzt ein explizites Nicht-root-`user:` und passende Mount-Rechte
+voraus. Es gibt noch keine produktive Installation, daher keine Datenmigration.
 
-**Nur bei Altbeständen:** Ein bereits vorhandenes root-eigenes Volume übernimmt
-die neuen Image-Rechte nicht. Die App stoppen und den Besitzer einmalig korrigieren
-(den tatsächlichen Volume-Namen aus `docker volume ls` einsetzen; Compose verwendet
-normalerweise einen Projektpräfix wie `quiz-mvp_quiz-data`):
-
-```sh
-docker compose -f docker-compose.example.yml stop quiz
-docker run --rm -v quiz-data:/data alpine chown -R 65532:65532 /data
-docker compose -f docker-compose.example.yml up -d
-```
+Beim Stoppen werden auch offene SSE-Verbindungen abgebrochen. Nach höchstens
+fünf Sekunden schließt die App verbleibende HTTP-Verbindungen, wartet auf deren
+Handler und schließt erst dann SQLite. Der Smoke-Test verlangt insgesamt unter
+acht Sekunden; Dockers Standard von zehn Sekunden reicht ohne `stop_grace_period`.
 
 Pro Daten-Volume genau **eine** App-Instanz betreiben; Live-Snapshots und
 Admin-Sessions werden absichtlich nicht zwischen mehreren Prozessen geteilt.
@@ -99,15 +114,19 @@ Vollständiger Gleichstand teilt sich denselben Rang.
 | Variable | Image-Default | Bedeutung |
 |---|---|---|
 | `QUIZ_ADDR` | `:8080` | HTTP-Listen-Adresse |
-| `QUIZ_DATA_DIR` | `/data` | Dediziertes Verzeichnis für SQLite, WAL und Bilddateien |
+| `QUIZ_DATA_DIR` | `/appdata` | Dediziertes Verzeichnis für SQLite, WAL und Bilddateien, automatisch für UID/GID 65532 vorbereitet |
 | `QUIZ_ADMIN_PASSWORD` | erforderlich, mindestens 16 Bytes | Passwort für die Verwaltung |
 | `QUIZ_API_TOKEN` | erforderlich, mindestens 32 Bytes | Separates administratives Bearer-Token |
 | `QUIZ_BASE_URL` | nicht gesetzt | Exakte öffentliche Origin ohne Pfad, z. B. `https://quiz.example.org` |
 | `TZ` | `Europe/Berlin` | Zeitzone des Prozesses; Zeitzonendaten sind ins Go-Binary eingebettet |
+| `TMPDIR`, `SQLITE_TMPDIR` | `/appdata` | Fallback für temporäre Dateien im beschreibbaren Mount; bei eigenem Datenpfad ebenfalls anpassen |
 
-Das Image legt außerdem `USER 65532:65532`, `EXPOSE 8080`, `VOLUME /data` und den
-HTTP-Healthcheck fest. Beim lokalen Go-Start ohne Image ist das Datenverzeichnis
-standardmäßig `./data`, die Zeitzone kommt vom System.
+Das Image legt `USER 0:0` nur für `/container-init`, `EXPOSE 8080`,
+`VOLUME /appdata` und den HTTP-Healthcheck über `/container-init -healthcheck`
+fest. Auch der Healthcheck wirft seine Rechte ab, ohne das laufende
+Datenverzeichnis zu verändern. Beim lokalen Go-Start ist der Standard ebenfalls
+`/appdata`; für Entwicklung z. B. `QUIZ_DATA_DIR=./appdata make run` setzen.
+Die Zeitzone kommt ohne Image vom System.
 Compose lädt Secrets und die deploymentspezifische Base-URL aus `.env`; die
 Image-Defaults müssen dort nicht wiederholt werden. Fehlende, zu kurze oder
 identische Zugangsdaten verhindern den Start mit einer expliziten Fehlermeldung
@@ -123,14 +142,13 @@ Sprache ist ein gesondertes, nicht sensibles Präferenz-Cookie.
 ## VPS und Cloudflare
 
 Auf dem amd64-VPS Docker/Compose installieren, Registry-Login ausführen und
-`.env` mit restriktiven Dateirechten (`chmod 600 .env`) anlegen. In Produktion
-`QUIZ_BASE_URL` auf die öffentliche HTTPS-Origin stellen. Compose veröffentlicht
-`8080:8080` auf allen Host-Interfaces; es enthält keinen Traefik oder anderen
-Proxy. Den Dienst über einen Cloudflare Tunnel oder einen bestehenden
-Reverse-Proxy anbinden. Direkten öffentlichen Zugriff auf den Origin über
-Host-/Provider-Firewall verhindern; Docker-Portfreigaben können einfache
-UFW-Regeln umgehen. Bei einem Tunnel oder Proxy auf demselben Host kann die
-Portzeile alternativ auf `"127.0.0.1:8080:8080"` eingeschränkt werden.
+`.env` mit restriktiven Dateirechten (`chmod 600 .env`) anlegen und
+`QUIZ_BASE_URL` auf die öffentliche HTTPS-Origin stellen. Compose verlangt alle
+drei Werte explizit und veröffentlicht nur `127.0.0.1:8100:8080`; es enthält
+keinen Traefik oder anderen Proxy. Ein Container-Proxy erreicht `quiz:8080` über
+das vorab erstellte externe Netz `docker_global`. Ein Tunnel oder Proxy auf
+demselben Host kann `127.0.0.1:8100` verwenden. Direkten öffentlichen Zugriff
+auf den Origin verhindern; den Proxy entsprechend absichern.
 TLS endet vor dem Container, die Anwendung selbst spricht nur HTTP.
 
 - **Caching umgehen:** Insbesondere `/public/*/events`, `/media/*`, `/admin*`
@@ -152,7 +170,7 @@ TLS endet vor dem Container, die Anwendung selbst spricht nur HTTP.
 
 ```sh
 docker compose -f docker-compose.example.yml logs --tail=100 quiz
-curl --fail http://127.0.0.1:8080/healthz
+curl --fail http://127.0.0.1:8100/healthz
 docker compose -f docker-compose.example.yml pull
 docker compose -f docker-compose.example.yml up -d
 ```
@@ -162,7 +180,9 @@ Endpunkt. Bei einem Neustart bleiben Quiz, Rundenstartzeit, Teilnehmer und Tipps
 in SQLite erhalten. Für konsistente Dateisicherungen die Anwendung kurz stoppen
 und das komplette Daten-Volume einschließlich SQLite-Dateien sichern, danach
 wieder starten. Sicherungen separat schützen, testen und zeitnah löschen.
-`docker compose down` erhält das Volume; **`down -v` löscht alle Quizdaten**.
+`docker compose down` (auch mit `-v`) erhält den Bind-Mount `./appdata`.
+**Das Löschen dieses Host-Verzeichnisses löscht alle Quizdaten.**
+Bei optionalen Named Volumes löscht `down -v` dagegen deren Inhalte.
 
 ## REST-API
 
@@ -192,7 +212,7 @@ relativ zur kürzeren Bildkante (0,03–1); maximal 32 Sticker, Typen `smile`, `
 Rasterformen, keine vom Betriebssystem abhängigen Emoji-Schriften.
 
 ```sh
-export QUIZ_BASE_URL=http://localhost:8080
+export QUIZ_BASE_URL=http://127.0.0.1:8100
 # QUIZ_API_TOKEN sicher aus .env/Secret-Store laden, nicht in Git eintragen.
 curl --fail-with-body "$QUIZ_BASE_URL/api/v1/quizzes" \
   -H "Authorization: Bearer $QUIZ_API_TOKEN" \
@@ -238,7 +258,7 @@ images:
 
 ```sh
 go build -o bin/quizctl ./cmd/quizctl
-QUIZ_BASE_URL=http://localhost:8080 bin/quizctl -dir ./bilder
+QUIZ_BASE_URL=http://127.0.0.1:8100 bin/quizctl -dir ./bilder
 ```
 
 `QUIZ_API_TOKEN` muss gesetzt sein; alternativ zur Base-URL ist `-url` möglich.
@@ -295,15 +315,26 @@ und einen echten 15-Sekunden-Heartbeat ab. Der Heartbeat-Test dauert entsprechen
 CI prüft zusätzlich generierte templ-Dateien, Formatierung, Vet, Lint,
 Race-Detector, govulncheck und statischen Build. Auch Pull Requests bauen und
 scannen das amd64-Image mit Trivy. `bash scripts/container-smoke.sh <image>`
-startet es ohne Init-Container mit jeweils frischem Named Volume, einmal mit
-`--read-only` und einmal ohne: Healthcheck, Quiz-/Personenerstellung, Bild-Upload
-und Persistenz nach Neustart werden geprüft.
+prüft die exakte Compose-Konfiguration einschließlich Pflichtvariablen und
+externem Netz (ohne eine echte Netzwerkverbindung dafür zu benötigen).
+Es startet vier Container mit frischem Bind-Mount bzw. Named Volume, jeweils mit
+und ohne `--read-only`, ohne `/tmp`-tmpfs: tatsächliche App-UID/GID, Healthcheck,
+SQLite-Datei, Quiz/Person/Bild-Upload, offene SSE-Verbindung beim Stoppen unter
+acht Sekunden inklusive SQLite-Close und Persistenz nach Neustart. Ein
+Docker-erstellter root-eigener Bind-Mount benötigt keine Vorbereitung; zusätzlich
+wird ein absichtlich auf root zurückgesetzter Datenbaum geprüft. Zwei weitere
+Fälle prüfen den Nicht-root-Bypass mit beschreibbarem bzw. unbeschreibbarem Mount.
+Diese Smokes benötigen rootful Docker unter Linux sowie root oder
+passwortloses `sudo` für absichtlich falsch zugeordnete Testdateien und Cleanup;
+der normale Betrieb benötigt keine Host-Rechtebefehle.
 
 Push auf `develop` veröffentlicht nach Prüfungen **`ghcr.io/daknoblo/quiz:dev`**
 und `:sha-dev-<short>`, Push auf `main` veröffentlicht `:latest`; Tags `vX.Y.Z`
 erzeugen `:X.Y.Z` und `:X.Y`. Ausschließlich linux/amd64, mit SBOM/Provenance,
 Trivy-Tabellenscan (Abbruch bei HIGH/CRITICAL, auch unbehobene) und
-Container-Smoke-Test vor Veröffentlichung. Actions sind per Commit-SHA gepinnt.
+Container-Smoke-Test vor Veröffentlichung. Pull Requests durchlaufen auch den
+Release-Kandidaten-Build samt SBOM, Trivy und Smokes, veröffentlichen aber keine
+Images und melden sich nicht an der Registry an. Actions sind per Commit-SHA gepinnt.
 Kein CodeQL und kein SARIF-Upload: Das private Repository hat kein GHAS.
 Dependabot zielt für Go, Actions und Docker auf `develop`.
 
