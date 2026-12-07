@@ -15,9 +15,9 @@ FROM gcr.io/distroless/static:nonroot
 WORKDIR /app
 COPY --from=builder /out/quiz /app/quiz
 COPY --from=builder --chown=65532:65532 /out/data /data
-ENV QUIZ_ADDR=:8080 QUIZ_DATA_DIR=/data
+ENV QUIZ_ADDR=:8080 QUIZ_DATA_DIR=/data TZ=Europe/Berlin
 EXPOSE 8080
 VOLUME ["/data"]
-USER nonroot:nonroot
+USER 65532:65532
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/app/quiz", "-healthcheck"]
 ENTRYPOINT ["/app/quiz"]

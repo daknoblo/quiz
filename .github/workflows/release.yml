@@ -67,19 +67,7 @@ jobs:
           tags: quiz-smoke:local
           cache-from: type=gha
       - name: Container smoke test
-        shell: bash
-        run: |
-          set -euo pipefail
-          admin=$(openssl rand -hex 24)
-          token=$(openssl rand -hex 32)
-          docker run -d --name quiz-smoke -p 127.0.0.1:18080:8080 \
-            -e QUIZ_ADMIN_PASSWORD="$admin" -e QUIZ_API_TOKEN="$token" quiz-smoke:local
-          trap 'docker logs quiz-smoke; docker rm -f quiz-smoke' EXIT
-          for attempt in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:18080/healthz; then exit 0; fi
-            sleep 1
-          done
-          exit 1
+        run: bash scripts/container-smoke.sh
       - name: Publish verified image with SBOM
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:

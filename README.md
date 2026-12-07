@@ -25,17 +25,36 @@ docker compose -f docker-compose.example.yml up -d
 
 Danach: <http://localhost:8080>, Verwaltung: <http://localhost:8080/admin>.
 Das Image ist ausschließlich **linux/amd64**; auf Apple Silicon benötigt Docker
-die übliche amd64-Emulation. Ohne Registry-Zugang kann man das Image selbst bauen:
+die übliche amd64-Emulation und
+`DOCKER_DEFAULT_PLATFORM=linux/amd64 docker compose -f docker-compose.example.yml up -d`.
+Ohne Registry-Zugang kann man das Image selbst bauen:
 
 ```sh
 docker build --platform linux/amd64 -t ghcr.io/daknoblo/quiz:dev .
 docker compose -f docker-compose.example.yml up -d --pull never
 ```
 
-Der kurzlebige Init-Container setzt den Volume-Besitzer auf UID/GID `65532`.
-Die Anwendung läuft danach als distroless/nonroot, mit schreibgeschütztem
-Root-Dateisystem, ohne Linux-Capabilities. Persistente Daten liegen ausschließlich
-im Volume `quiz-data` unter `/data`; es gibt keine Shell im App-Container.
+Ein frisches, leeres Named Volume übernimmt `/data` samt Besitzer UID/GID `65532`
+direkt aus dem Image; ein Init-Container ist nicht nötig. Die Anwendung läuft als
+distroless/static nonroot, ohne Shell oder setuid-Binaries und ohne effektive
+Linux-Capabilities. Sie schreibt ausschließlich ins Volume `quiz-data` unter
+`/data`. Multipart-Uploads bleiben innerhalb des 13-MiB-Request-Limits im Speicher;
+SQLite hält temporäre Tabellen und Sortierdaten durch `temp_store=MEMORY` im RAM.
+Ein `/tmp`-Mount ist nicht erforderlich. Das Image funktioniert auch mit
+optionalem `read_only: true`; Compose benötigt keine zusätzlichen
+Security-Optionen.
+
+**Nur bei Altbeständen:** Ein bereits vorhandenes root-eigenes Volume übernimmt
+die neuen Image-Rechte nicht. Die App stoppen und den Besitzer einmalig korrigieren
+(den tatsächlichen Volume-Namen aus `docker volume ls` einsetzen; Compose verwendet
+normalerweise einen Projektpräfix wie `quiz-mvp_quiz-data`):
+
+```sh
+docker compose -f docker-compose.example.yml stop quiz
+docker run --rm -v quiz-data:/data alpine chown -R 65532:65532 /data
+docker compose -f docker-compose.example.yml up -d
+```
+
 Pro Daten-Volume genau **eine** App-Instanz betreiben; Live-Snapshots und
 Admin-Sessions werden absichtlich nicht zwischen mehreren Prozessen geteilt.
 
@@ -77,16 +96,22 @@ Vollständiger Gleichstand teilt sich denselben Rang.
 
 ## Konfiguration
 
-| Variable | Vorgabe | Bedeutung |
+| Variable | Image-Default | Bedeutung |
 |---|---|---|
 | `QUIZ_ADDR` | `:8080` | HTTP-Listen-Adresse |
-| `QUIZ_DATA_DIR` | `./data` (Image: `/data`) | Dediziertes Verzeichnis für SQLite, WAL und Bilddateien |
+| `QUIZ_DATA_DIR` | `/data` | Dediziertes Verzeichnis für SQLite, WAL und Bilddateien |
 | `QUIZ_ADMIN_PASSWORD` | erforderlich, mindestens 16 Bytes | Passwort für die Verwaltung |
 | `QUIZ_API_TOKEN` | erforderlich, mindestens 32 Bytes | Separates administratives Bearer-Token |
-| `QUIZ_BASE_URL` | optional | Exakte öffentliche Origin ohne Pfad, z. B. `https://quiz.example.org` |
-| `TZ` | System/UTC (Compose: `Europe/Berlin`) | Zeitzone des Prozesses |
+| `QUIZ_BASE_URL` | nicht gesetzt | Exakte öffentliche Origin ohne Pfad, z. B. `https://quiz.example.org` |
+| `TZ` | `Europe/Berlin` | Zeitzone des Prozesses; Zeitzonendaten sind ins Go-Binary eingebettet |
 
-Fehlende, zu kurze oder identische Zugangsdaten verhindern den Start.
+Das Image legt außerdem `USER 65532:65532`, `EXPOSE 8080`, `VOLUME /data` und den
+HTTP-Healthcheck fest. Beim lokalen Go-Start ohne Image ist das Datenverzeichnis
+standardmäßig `./data`, die Zeitzone kommt vom System.
+Compose lädt Secrets und die deploymentspezifische Base-URL aus `.env`; die
+Image-Defaults müssen dort nicht wiederholt werden. Fehlende, zu kurze oder
+identische Zugangsdaten verhindern den Start mit einer expliziten Fehlermeldung
+im App-Log.
 Hinter Cloudflare **`QUIZ_BASE_URL=https://…` setzen**: Dies aktiviert `Secure`
 auf den Cookies und legt die erwartete Origin für CSRF fest. Ohne Base-URL ist
 lokales HTTP möglich. Forwarding-Header werden nicht blind vertraut.
@@ -99,9 +124,13 @@ Sprache ist ein gesondertes, nicht sensibles Präferenz-Cookie.
 
 Auf dem amd64-VPS Docker/Compose installieren, Registry-Login ausführen und
 `.env` mit restriktiven Dateirechten (`chmod 600 .env`) anlegen. In Produktion
-`QUIZ_BASE_URL` auf die öffentliche HTTPS-Origin stellen. Compose bindet absichtlich
-nur `127.0.0.1:8080`; den Dienst über einen Cloudflare Tunnel oder einen passenden
-Reverse-Proxy anbinden. Direkten öffentlichen Zugriff auf den Origin verhindern.
+`QUIZ_BASE_URL` auf die öffentliche HTTPS-Origin stellen. Compose veröffentlicht
+`8080:8080` auf allen Host-Interfaces; es enthält keinen Traefik oder anderen
+Proxy. Den Dienst über einen Cloudflare Tunnel oder einen bestehenden
+Reverse-Proxy anbinden. Direkten öffentlichen Zugriff auf den Origin über
+Host-/Provider-Firewall verhindern; Docker-Portfreigaben können einfache
+UFW-Regeln umgehen. Bei einem Tunnel oder Proxy auf demselben Host kann die
+Portzeile alternativ auf `"127.0.0.1:8080:8080"` eingeschränkt werden.
 TLS endet vor dem Container, die Anwendung selbst spricht nur HTTP.
 
 - **Caching umgehen:** Insbesondere `/public/*/events`, `/media/*`, `/admin*`
@@ -264,7 +293,11 @@ Die Tests decken unter anderem Wertung, Zustandsautomat, Auth/CSRF, Löschen,
 Neustart-Persistenz, sauberen Server-Shutdown, 30 gleichzeitige SSE-Clients mit Tipps in einem Sekundenfenster
 und einen echten 15-Sekunden-Heartbeat ab. Der Heartbeat-Test dauert entsprechend.
 CI prüft zusätzlich generierte templ-Dateien, Formatierung, Vet, Lint,
-Race-Detector, govulncheck und statischen Build.
+Race-Detector, govulncheck und statischen Build. Auch Pull Requests bauen und
+scannen das amd64-Image mit Trivy. `bash scripts/container-smoke.sh <image>`
+startet es ohne Init-Container mit jeweils frischem Named Volume, einmal mit
+`--read-only` und einmal ohne: Healthcheck, Quiz-/Personenerstellung, Bild-Upload
+und Persistenz nach Neustart werden geprüft.
 
 Push auf `develop` veröffentlicht nach Prüfungen **`ghcr.io/daknoblo/quiz:dev`**
 und `:sha-dev-<short>`, Push auf `main` veröffentlicht `:latest`; Tags `vX.Y.Z`
