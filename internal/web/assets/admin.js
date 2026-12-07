@@ -305,6 +305,37 @@
     }
   }, 5000);
   const canvas = $("editor-canvas");
+  const editorDialog = $("sticker-dialog");
+  const editorStage = $("editor-stage");
+  let editorFitFrame;
+  const fitEditor = () => {
+    if (!editor || !editorDialog.open) return;
+    const style = getComputedStyle(editorDialog);
+    const other = [...editorDialog.children].filter((child) => child !== editorStage && child.getClientRects().length);
+    const vertical = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+      + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+    const stageBorder = editorStage.offsetHeight - editorStage.clientHeight;
+    const availableHeight = parseFloat(style.maxHeight) - vertical
+      - other.reduce((sum, child) => sum + child.getBoundingClientRect().height, 0)
+      - other.length * parseFloat(style.rowGap) - stageBorder;
+    const scale = Math.min(editorStage.clientWidth / canvas.width, Math.max(1, availableHeight) / canvas.height);
+    canvas.style.width = `${canvas.width * scale}px`;
+    canvas.style.height = `${canvas.height * scale}px`;
+    editorStage.style.height = `${canvas.height * scale + stageBorder}px`;
+  };
+  const scheduleEditorFit = () => {
+    if (!editorDialog?.open) return;
+    cancelAnimationFrame(editorFitFrame);
+    editorFitFrame = requestAnimationFrame(fitEditor);
+  };
+  if (editorDialog) {
+    const observer = new ResizeObserver(scheduleEditorFit);
+    observer.observe(editorDialog);
+    [...editorDialog.children].filter((child) => child !== editorStage).forEach((child) => observer.observe(child));
+    window.addEventListener("resize", scheduleEditorFit);
+    window.visualViewport?.addEventListener("resize", scheduleEditorFit);
+    editorDialog.addEventListener("close", () => cancelAnimationFrame(editorFitFrame));
+  }
   const palette = new Map([...document.querySelectorAll("[data-sticker]")].map((b) =>
     [b.dataset.sticker, { image: b.querySelector("img"), shape: b.dataset.shape }]));
   const drawEditor = () => {
@@ -340,7 +371,8 @@
     canvas.width = img.naturalWidth;
     canvas.height = img.naturalHeight;
     drawEditor();
-    $("sticker-dialog").showModal();
+    editorDialog.showModal();
+    fitEditor();
   };
   const addSticker = (kind, x = .5, y = .5) => {
     if (!editor || editor.stickers.length >= 32) { error(new Error(t("Maximal 32 Sticker", "Maximum 32 stickers"))); return; }
@@ -351,6 +383,10 @@
   document.querySelectorAll("[data-sticker]").forEach((b) => {
     b.addEventListener("click", () => addSticker(b.dataset.sticker));
     b.addEventListener("dragstart", (event) => event.dataTransfer.setData("application/quiz-sticker", b.dataset.sticker));
+  });
+  $("compact-sticker")?.addEventListener("change", (event) => {
+    if (palette.has(event.target.value)) addSticker(event.target.value);
+    event.target.value = "";
   });
   const position = (event) => {
     const box = canvas.getBoundingClientRect();

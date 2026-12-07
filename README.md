@@ -93,6 +93,9 @@ die Liste sofort aktualisiert.
    mit Maus/Touch verschieben, per Regler vergrößern oder löschen. Großzügig
    abdecken: Nur der bedeckte Bereich ist verborgen. Die Vorschau im Editor ist
    ausdrücklich das **Admin-Original**, nicht die Bildschirmfreigabe.
+   Das größere Editorfenster passt Bild und Bedienelemente ohne interne
+   Scrollbalken an den verfügbaren Bildschirm an. Auf sehr kleinen, niedrigen
+   Displays steht die gesamte Palette als kompakte Auswahl bereit.
 4. Quiz **öffnen**, Teilnahmelink oder **QR-Code** teilen und **Moderation** in
    einem eigenen Fenster öffnen. Für die Bildschirmfreigabe ausschließlich die
    Moderation verwenden, nie die Verwaltung mit Lösungen/Originalen. Eine
