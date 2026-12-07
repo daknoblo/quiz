@@ -54,6 +54,8 @@ paths:
               required: [title]
               properties:
                 title: { type: string, minLength: 1, maxLength: 120 }
+                pin: { type: string, pattern: "^[0-9]{4}$", description: Optional; ohne Angabe zufällig erzeugt. }
+                bonus_seconds: { type: integer, minimum: 1, maximum: 600, default: 60 }
       responses:
         "201": { $ref: "#/components/responses/Quiz" }
         "401": { $ref: "#/components/responses/Error" }
@@ -83,6 +85,8 @@ paths:
               properties:
                 title: { type: string, minLength: 1, maxLength: 120 }
                 open: { type: boolean }
+                pin: { type: string, pattern: "^[0-9]{4}$" }
+                bonus_seconds: { type: integer, minimum: 1, maximum: 600, description: Nur in der Lobby änderbar. }
       responses:
         "200": { $ref: "#/components/responses/Quiz" }
         "401": { $ref: "#/components/responses/Error" }
@@ -405,6 +409,76 @@ paths:
         "200": { $ref: "#/components/responses/Quiz" }
         "401": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/share:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    get:
+      tags: [Quiz]
+      operationId: getShareLink
+      summary: Administrativen Teilnahmelink inklusive PIN im URL-Fragment lesen
+      responses:
+        "200":
+          description: Link zum Teilen (enthält PIN)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url: { type: string, format: uri }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/qr:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    get:
+      tags: [Quiz]
+      operationId: getQuizQR
+      summary: Lokalen QR-Code als PNG lesen
+      parameters:
+        - in: query
+          name: include_pin
+          schema: { type: string, enum: ["0", "1"], default: "0" }
+          description: 1 integriert die PIN in den Beitrittslink.
+      responses:
+        "200": { $ref: "#/components/responses/PNG" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/content/order:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    put:
+      tags: [Bilder]
+      operationId: reorderContent
+      summary: Gemeinsame Reihenfolge von Bildern und Personen ohne Bild setzen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  uniqueItems: true
+                  items: { $ref: "#/components/schemas/ID" }
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/content/shuffle:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    post:
+      tags: [Bilder]
+      operationId: shuffleContent
+      summary: Mindestens zwei Einträge zufällig in eine andere Reihenfolge bringen
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
   /quizzes/{quiz}/control/{action}:
     parameters:
       - { $ref: "#/components/parameters/Quiz" }
@@ -413,7 +487,7 @@ paths:
         required: true
         schema:
           type: string
-          enum: [start, next, reveal, skip, stop]
+          enum: [start, next, reveal, skip, stop, restart, reset]
     post:
       tags: [Spiel]
       operationId: controlQuiz
@@ -423,6 +497,9 @@ paths:
         reveal/skip nur während einer aktiven Runde. next nur nach reveal/skip;
         nach der letzten Runde endet das Quiz. stop beendet endgültig; eine noch
         aktive Runde wird ohne Wertung und ohne Lösungsfreigabe übersprungen.
+        restart löscht nur die Antworten/Wertung der aktuellen Bildrunde und
+        gibt sie mit neuer Rundennummer-ID, Bild-Capability und Startzeit frei.
+        reset löscht alle Antworten und Runden; Teilnehmer bleiben in der Lobby.
         Ungültige Übergänge liefern 409.
       responses:
         "200": { $ref: "#/components/responses/Quiz" }
@@ -558,13 +635,19 @@ components:
       description: Zufällige opake 192-Bit-ID, niemals Original-Dateiname.
     QuizMeta:
       type: object
-      required: [id, title, open, phase]
+      required: [id, title, open, phase, pin, bonus_seconds, content_order]
       properties:
         id: { $ref: "#/components/schemas/ID" }
         title: { type: string }
         open: { type: boolean }
         phase: { type: string, enum: [lobby, question, revealed, skipped, finished] }
         current_round: { $ref: "#/components/schemas/ID" }
+        pin: { type: string, pattern: "^[0-9]{4}$", description: Nur administrativ sichtbar. }
+        bonus_seconds: { type: integer, minimum: 1, maximum: 600 }
+        content_order:
+          type: array
+          description: Bild-IDs und IDs von Personen ohne Bild in Anzeige-/Spielreihenfolge.
+          items: { $ref: "#/components/schemas/ID" }
     Quiz:
       allOf:
         - { $ref: "#/components/schemas/QuizMeta" }
@@ -625,6 +708,7 @@ components:
       properties:
         id: { $ref: "#/components/schemas/ID" }
         name: { type: string }
+        blocked_round: { type: string, description: Während dieser Runde bleibt diese neu beigetretene Teilnahme in der Lobby. }
     Round:
       type: object
       required: [id, image_id, status, started_at, answers]
@@ -633,6 +717,7 @@ components:
         image_id: { $ref: "#/components/schemas/ID" }
         status: { type: string, enum: [question, revealed, skipped] }
         started_at: { type: integer, format: int64, description: Unixzeit in Millisekunden. }
+        bonus_seconds: { type: integer, minimum: 1, maximum: 600 }
         answers:
           type: array
           items:

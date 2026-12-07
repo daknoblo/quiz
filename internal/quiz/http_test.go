@@ -175,7 +175,7 @@ func (f *fixture) openAndJoin(name string) *http.Client {
 	f.t.Helper()
 	f.api("PUT", "/quizzes/"+f.quiz.ID, map[string]bool{"open": true}, 200, &f.quiz)
 	client := testClient(f.t)
-	f.request(client, "POST", "/public/quizzes/"+f.quiz.ID+"/join", map[string]string{"name": name}, nil, 200)
+	f.request(client, "POST", "/public/quizzes/"+f.quiz.ID+"/join", map[string]string{"name": name, "pin": f.quiz.PIN}, nil, 200)
 	return client
 }
 
@@ -242,20 +242,20 @@ func TestJoinIdentityCapacityAndLateJoin(t *testing.T) {
 	f.upload(f.quiz.Persons[0], "")
 	client := f.openAndJoin("Player")
 	original := f.state(client).OwnID
-	f.request(testClient(t), "POST", "/public/quizzes/"+f.quiz.ID+"/join", map[string]string{"name": "player"}, nil, 409)
-	f.request(client, "POST", "/public/quizzes/"+f.quiz.ID+"/join", map[string]string{"name": "Other"}, nil, 200)
+	f.request(testClient(t), "POST", "/public/quizzes/"+f.quiz.ID+"/join", map[string]string{"name": "player", "pin": f.quiz.PIN}, nil, 409)
+	f.request(client, "POST", "/public/quizzes/"+f.quiz.ID+"/join", map[string]string{"name": "Other", "pin": f.quiz.PIN}, nil, 200)
 	if got := f.state(client).OwnID; got != original {
 		t.Fatal("reload changed identity")
 	}
 	f.control("start")
 	for i := 1; i < MaxPlayers; i++ {
 		late := testClient(t)
-		f.request(late, "POST", "/public/quizzes/"+f.quiz.ID+"/join", map[string]string{"name": fmt.Sprintf("Player %d", i)}, nil, 200)
-		if f.state(late).Phase != "question" {
-			t.Fatal("late join did not enter current round")
+		f.request(late, "POST", "/public/quizzes/"+f.quiz.ID+"/join", map[string]string{"name": fmt.Sprintf("Player %d", i), "pin": f.quiz.PIN}, nil, 200)
+		if state := f.state(late); state.Phase != "lobby" || !state.WaitingForRelease || state.ImageURL != "" {
+			t.Fatal("late join bypassed the next-round lobby")
 		}
 	}
-	f.request(testClient(t), "POST", "/public/quizzes/"+f.quiz.ID+"/join", map[string]string{"name": "Overflow"}, nil, 409)
+	f.request(testClient(t), "POST", "/public/quizzes/"+f.quiz.ID+"/join", map[string]string{"name": "Overflow", "pin": f.quiz.PIN}, nil, 409)
 	f.api("DELETE", "/quizzes/"+f.quiz.ID+"/participants/"+original, nil, 200, nil)
 	f.request(client, "GET", "/public/quizzes/"+f.quiz.ID+"/state", nil, nil, 401)
 }

@@ -32,10 +32,12 @@ type Picture struct {
 }
 
 type Manifest struct {
-	Title   string    `yaml:"title"`
-	Open    bool      `yaml:"open"`
-	Persons []string  `yaml:"persons"`
-	Images  []Picture `yaml:"images"`
+	Title        string    `yaml:"title"`
+	Open         bool      `yaml:"open"`
+	Persons      []string  `yaml:"persons"`
+	Images       []Picture `yaml:"images"`
+	PIN          string    `yaml:"pin"`
+	BonusSeconds *int      `yaml:"bonus_seconds"`
 }
 
 type remoteQuiz struct {
@@ -179,7 +181,14 @@ func Import(ctx context.Context, dir, baseURL, token string) (id string, err err
 	}
 	c := client{base: strings.TrimRight(baseURL, "/"), token: token, http: &http.Client{Timeout: 60 * time.Second,
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return errors.New("API redirects are not allowed") }}}
-	q, err := c.json(ctx, "POST", "/quizzes", map[string]string{"title": m.Title})
+	settings := map[string]any{"title": m.Title}
+	if m.PIN != "" {
+		settings["pin"] = m.PIN
+	}
+	if m.BonusSeconds != nil {
+		settings["bonus_seconds"] = *m.BonusSeconds
+	}
+	q, err := c.json(ctx, "POST", "/quizzes", settings)
 	if err != nil {
 		return "", err
 	}
@@ -205,6 +214,8 @@ func Import(ctx context.Context, dir, baseURL, token string) (id string, err err
 	for _, p := range q.Persons {
 		personIDs[p.Name] = p.ID
 	}
+	uploaded := []string{}
+	seenImages := map[string]bool{}
 	for _, picture := range m.Images {
 		var body bytes.Buffer
 		form := multipart.NewWriter(&body)
@@ -233,13 +244,27 @@ func Import(ctx context.Context, dir, baseURL, token string) (id string, err err
 		if err != nil {
 			return id, err
 		}
-		if len(q.Images) == 0 {
-			return id, errors.New("upload returned no image")
+		imageID := ""
+		for _, image := range q.Images {
+			if !seenImages[image.ID] {
+				if imageID != "" {
+					return id, errors.New("upload returned multiple new images")
+				}
+				imageID = image.ID
+			}
 		}
+		if imageID == "" {
+			return id, errors.New("upload returned no new image")
+		}
+		seenImages[imageID] = true
+		uploaded = append(uploaded, imageID)
 		if len(picture.Stickers) > 0 {
-			_, err = c.json(ctx, "PUT", "/quizzes/"+id+"/images/"+q.Images[len(q.Images)-1].ID+"/stickers",
+			_, err = c.json(ctx, "PUT", "/quizzes/"+id+"/images/"+imageID+"/stickers",
 				map[string]any{"stickers": picture.Stickers})
 			if err != nil {
+				return id, err
+			}
+			if _, err = c.json(ctx, "PUT", "/quizzes/"+id+"/images/order", map[string]any{"ids": uploaded}); err != nil {
 				return id, err
 			}
 		}

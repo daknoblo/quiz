@@ -28,25 +28,27 @@ type Reveal struct {
 // PublicState is a whitelist, never a marshaled Quiz/Photo/Round. In particular
 // the roster keys are independent of internal person IDs and carry no solution marker.
 type PublicState struct {
-	QuizID     string     `json:"quiz_id"`
-	Title      string     `json:"title"`
-	Phase      string     `json:"phase"`
-	ServerTime int64      `json:"server_time"`
-	RoundID    string     `json:"round_id,omitempty"`
-	RoundNo    int        `json:"round_no"`
-	RoundCount int        `json:"round_count"`
-	StartedAt  int64      `json:"started_at,omitempty"`
-	ImageURL   string     `json:"image_url,omitempty"`
-	Text       string     `json:"text,omitempty"`
-	Options    []Choice   `json:"options"`
-	Players    []string   `json:"players"`
-	Guessed    int        `json:"guessed"`
-	Total      int        `json:"total"`
-	OwnChoice  string     `json:"own_choice,omitempty"`
-	OwnID      string     `json:"own_id,omitempty"`
-	OwnName    string     `json:"own_name,omitempty"`
-	Reveal     *Reveal    `json:"reveal,omitempty"`
-	Standings  []Standing `json:"standings"`
+	QuizID            string     `json:"quiz_id"`
+	Title             string     `json:"title"`
+	Phase             string     `json:"phase"`
+	ServerTime        int64      `json:"server_time"`
+	RoundID           string     `json:"round_id,omitempty"`
+	RoundNo           int        `json:"round_no"`
+	RoundCount        int        `json:"round_count"`
+	StartedAt         int64      `json:"started_at,omitempty"`
+	ImageURL          string     `json:"image_url,omitempty"`
+	Text              string     `json:"text,omitempty"`
+	Options           []Choice   `json:"options"`
+	Players           []string   `json:"players"`
+	Guessed           int        `json:"guessed"`
+	Total             int        `json:"total"`
+	OwnChoice         string     `json:"own_choice,omitempty"`
+	OwnID             string     `json:"own_id,omitempty"`
+	OwnName           string     `json:"own_name,omitempty"`
+	BonusSeconds      int        `json:"bonus_seconds"`
+	WaitingForRelease bool       `json:"waiting_for_release"`
+	Reveal            *Reveal    `json:"reveal,omitempty"`
+	Standings         []Standing `json:"standings"`
 }
 
 func playerCookie(qid string) string { return "quiz_player_" + qid }
@@ -69,6 +71,7 @@ func project(q *Quiz, player *Participant, now time.Time) PublicState {
 	v := PublicState{QuizID: q.ID, Title: q.Title, Phase: q.Phase, ServerTime: now.UnixMilli(),
 		RoundNo: len(q.Rounds), RoundCount: len(q.Images), Options: []Choice{}, Players: []string{},
 		Total: len(q.Participants), Standings: []Standing{}}
+	v.BonusSeconds = q.BonusSeconds
 	for _, p := range q.Persons {
 		v.Options = append(v.Options, Choice{Key: p.Choice, Name: p.Name})
 	}
@@ -84,7 +87,16 @@ func project(q *Quiz, player *Participant, now time.Time) PublicState {
 		v.OwnName = player.Name
 	}
 	r := q.round()
+	if player != nil && r != nil && player.BlockedRound == r.ID {
+		if q.Phase != "finished" {
+			v.Phase, v.WaitingForRelease = "lobby", true
+		}
+		r = nil
+	}
 	if r != nil {
+		if r.BonusSeconds > 0 {
+			v.BonusSeconds = r.BonusSeconds
+		}
 		v.RoundID, v.StartedAt, v.Guessed = r.ID, r.Started, len(r.Answers)
 		p := q.photo(r.ImageID)
 		if p != nil && (r.Status == "question" || r.Status == "revealed") && q.Phase != "finished" {
@@ -153,9 +165,22 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request) error {
 	}
 	var body struct {
 		Name string `json:"name"`
+		PIN  string `json:"pin"`
 	}
 	if err := decode(r, &body); err != nil {
 		return err
+	}
+	pinKey := "pin:" + q.ID + ":" + remoteIP(r)
+	if b := s.limits[pinKey]; b.Count >= 10 && b.Until.After(time.Now()) {
+		w.Header().Set("Retry-After", "600")
+		return problem(429, "PIN-Eingabe für zehn Minuten gesperrt / PIN entry locked for ten minutes")
+	}
+	if !validPIN(body.PIN) || !equalSecret(body.PIN, q.PIN) {
+		if !s.allow(pinKey, 10, 10*time.Minute) {
+			w.Header().Set("Retry-After", "600")
+			return problem(429, "Zu viele PIN-Versuche / too many PIN attempts")
+		}
+		return problem(403, "PIN ungültig / invalid PIN")
 	}
 	if !validName(body.Name, 40) {
 		return problem(400, "Name: 1–40 Buchstaben/Ziffern, Leerzeichen oder .'-_() / invalid name")
@@ -170,6 +195,9 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request) error {
 	}
 	token := newID()
 	player := Participant{ID: newID(), Name: body.Name, TokenHash: tokenHash(token)}
+	if q.round() != nil {
+		player.BlockedRound = q.Current
+	}
 	if err := s.store.AddParticipant(q.ID, player); err != nil {
 		return err
 	}
@@ -231,7 +259,7 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	round := q.round()
-	if q.Phase != "question" || round == nil || round.Status != "question" || round.ID != body.RoundID {
+	if q.Phase != "question" || round == nil || round.Status != "question" || round.ID != body.RoundID || player.BlockedRound == round.ID {
 		return problem(409, "Runde nicht aktiv / round is not active")
 	}
 	personID := ""
@@ -276,8 +304,10 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request) error {
 	}
 	round := q.round()
 	_, admin := s.adminSession(r)
+	player := q.player(r)
 	if round == nil || round.Media != r.PathValue("cap") ||
-		(round.Status != "question" && round.Status != "revealed") || (q.player(r) == nil && !admin) {
+		(round.Status != "question" && round.Status != "revealed") ||
+		((player == nil || player.BlockedRound == round.ID) && !admin) {
 		return problem(404, "Bild nicht gefunden / image not found")
 	}
 	p := q.photo(round.ImageID)

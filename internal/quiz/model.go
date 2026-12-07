@@ -18,11 +18,14 @@ const (
 )
 
 type QuizMeta struct {
-	ID      string `json:"id"`
-	Title   string `json:"title"`
-	Open    bool   `json:"open"`
-	Phase   string `json:"phase"`
-	Current string `json:"current_round,omitempty"`
+	ID           string   `json:"id"`
+	Title        string   `json:"title"`
+	Open         bool     `json:"open"`
+	Phase        string   `json:"phase"`
+	Current      string   `json:"current_round,omitempty"`
+	PIN          string   `json:"pin"`
+	BonusSeconds int      `json:"bonus_seconds"`
+	ContentOrder []string `json:"content_order"`
 }
 
 type Quiz struct {
@@ -60,18 +63,20 @@ type Sticker struct {
 }
 
 type Participant struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	TokenHash string `json:"-"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	TokenHash    string `json:"-"`
+	BlockedRound string `json:"blocked_round,omitempty"`
 }
 
 type Round struct {
-	ID      string   `json:"id"`
-	ImageID string   `json:"image_id"`
-	Status  string   `json:"status"`
-	Started int64    `json:"started_at"`
-	Media   string   `json:"-"`
-	Answers []Answer `json:"answers"`
+	ID           string   `json:"id"`
+	ImageID      string   `json:"image_id"`
+	Status       string   `json:"status"`
+	Started      int64    `json:"started_at"`
+	Media        string   `json:"-"`
+	Answers      []Answer `json:"answers"`
+	BonusSeconds int      `json:"bonus_seconds"`
 }
 
 type Answer struct {
@@ -112,8 +117,9 @@ func validName(s string, max int) bool {
 	return true
 }
 
-func points(elapsed int64) int {
-	bonus := 500 * (1 - math.Min(math.Max(float64(elapsed), 0), 60000)/60000)
+func points(elapsed int64, seconds int) int {
+	duration := float64(seconds * 1000)
+	bonus := 500 * (1 - math.Min(math.Max(float64(elapsed), 0), duration)/duration)
 	return 1000 + int(math.Round(bonus))
 }
 
@@ -156,7 +162,14 @@ func (q *Quiz) standings() []Standing {
 			for _, a := range r.Answers {
 				if a.PlayerID == p.ID && a.PersonID == photo.PersonID {
 					row.Hits++
-					row.Points += points(a.Elapsed)
+					seconds := r.BonusSeconds
+					if seconds == 0 {
+						seconds = q.BonusSeconds
+					}
+					if seconds == 0 {
+						seconds = DefaultBonusSeconds
+					}
+					row.Points += points(a.Elapsed, seconds)
 					row.Time += a.Elapsed
 				}
 			}
@@ -188,8 +201,21 @@ func (q *Quiz) standings() []Standing {
 func (q *Quiz) editable() bool { return q.Phase == "lobby" }
 
 func (q *Quiz) control(action string, now time.Time) error {
+	q.defaults()
 	r := q.round()
 	switch action {
+	case "reset":
+		q.Phase, q.Current, q.Rounds = "lobby", "", []Round{}
+		for i := range q.Participants {
+			q.Participants[i].BlockedRound = ""
+		}
+	case "restart":
+		if r == nil {
+			return problem(409, "Keine Runde zum Neustarten / no round to restart")
+		}
+		r.ID, r.Media, r.Started = newID(), newID(), now.UnixMilli()
+		r.Status, r.Answers, r.BonusSeconds = "question", []Answer{}, q.BonusSeconds
+		q.Current, q.Phase = r.ID, "question"
 	case "start", "next":
 		if action == "start" && q.Phase != "lobby" {
 			return problem(409, "Quiz wurde bereits gestartet / quiz already started")
@@ -207,7 +233,7 @@ func (q *Quiz) control(action string, now time.Time) error {
 		}
 		sort.Slice(q.Images, func(i, j int) bool { return q.Images[i].Order < q.Images[j].Order })
 		q.Rounds = append(q.Rounds, Round{ID: newID(), ImageID: q.Images[index].ID,
-			Status: "question", Started: now.UnixMilli(), Media: newID(), Answers: []Answer{}})
+			Status: "question", Started: now.UnixMilli(), Media: newID(), Answers: []Answer{}, BonusSeconds: q.BonusSeconds})
 		q.Current = q.Rounds[len(q.Rounds)-1].ID
 		q.Phase = "question"
 	case "reveal", "skip":

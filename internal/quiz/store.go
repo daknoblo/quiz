@@ -59,7 +59,12 @@ func OpenStore(dir string) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("migrate database: %w", err)
 	}
-	return &Store{db: db}, nil
+	store := &Store{db: db}
+	if err := store.migrateSettings(); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("migrate quiz settings: %w", err)
+	}
+	return store, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -169,6 +174,9 @@ func (s *Store) Get(id string) (*Quiz, error) {
 	}
 	for i := range q.Rounds {
 		r := &q.Rounds[i]
+		if r.BonusSeconds == 0 {
+			r.BonusSeconds = q.BonusSeconds
+		}
 		if err = s.db.QueryRow("SELECT media FROM round WHERE id=?", r.ID).Scan(&r.Media); err != nil {
 			return nil, err
 		}
@@ -176,10 +184,12 @@ func (s *Store) Get(id string) (*Quiz, error) {
 			return nil, err
 		}
 	}
+	q.syncContent()
 	return q, nil
 }
 
 func (s *Store) Save(q *Quiz) (err error) {
+	q.defaults()
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err

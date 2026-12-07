@@ -55,6 +55,8 @@ func TestImportWholeQuiz(t *testing.T) {
 	dir := t.TempDir()
 	writeFixture(t, dir, `title: Import Test
 open: true
+pin: "0123"
+bonus_seconds: 30
 persons:
   - Alice Example
   - Bert Example
@@ -78,7 +80,7 @@ images:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !q.Open || len(q.Persons) != 3 || len(q.Images) != 2 || len(q.Images[0].Stickers) != 1 ||
+	if !q.Open || q.PIN != "0123" || q.BonusSeconds != 30 || len(q.Persons) != 3 || len(q.Images) != 2 || len(q.Images[0].Stickers) != 1 ||
 		q.Images[0].Order != 0 || q.Images[1].Order != 1 {
 		data, _ := json.Marshal(q)
 		t.Fatalf("incomplete import: %s", data)

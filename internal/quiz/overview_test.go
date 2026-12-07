@@ -49,7 +49,7 @@ func TestAdminMustJoinBeforeGuessing(t *testing.T) {
 	if !bytes.Contains(page, []byte(`id="player-name"`)) || bytes.Contains(page, []byte(`data-control=`)) {
 		t.Fatal("participant link lacks name field or contains moderator controls")
 	}
-	f.request(f.admin, "POST", base+"/join", map[string]string{"name": "Admin Player"}, nil, 200)
+	f.request(f.admin, "POST", base+"/join", map[string]string{"name": "Admin Player", "pin": f.quiz.PIN}, nil, 200)
 	f.control("start")
 	state := f.state(f.admin)
 	if state.OwnID == "" || state.OwnName != "Admin Player" {
@@ -85,7 +85,8 @@ func TestModeratorStateAndControlsDoNotFetchSolutionsOrOwnGuess(t *testing.T) {
 	}
 	// Even an admin with a separate participant cookie must not display their
 	// selected answer when sharing the moderator view.
-	f.request(f.admin, "POST", "/public/quizzes/"+f.quiz.ID+"/join", map[string]string{"name": "Admin Player"}, nil, 200)
+	f.request(f.admin, "POST", "/public/quizzes/"+f.quiz.ID+"/join", map[string]string{"name": "Admin Player", "pin": f.quiz.PIN}, nil, 200)
+	f.control("restart")
 	own := f.state(f.admin)
 	f.request(f.admin, "POST", "/public/quizzes/"+f.quiz.ID+"/answers",
 		map[string]string{"round_id": own.RoundID, "choice": own.Options[0].Key}, nil, 200)

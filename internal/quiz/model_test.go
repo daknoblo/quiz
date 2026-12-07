@@ -25,7 +25,7 @@ func TestScoringHitsBeforeSpeed(t *testing.T) {
 		ms   int64
 		want int
 	}{{0, 1500}, {30000, 1250}, {60000, 1000}, {90000, 1000}} {
-		if got := points(tc.ms); got != tc.want {
+		if got := points(tc.ms, DefaultBonusSeconds); got != tc.want {
 			t.Errorf("points(%d)=%d want %d", tc.ms, got, tc.want)
 		}
 	}

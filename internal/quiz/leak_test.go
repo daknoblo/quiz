@@ -252,7 +252,7 @@ func TestThirtySSEClientsAndSimultaneousGuesses(t *testing.T) {
 		clients[i] = testClient(t)
 		clients[i].Timeout = 15 * time.Second
 		f.request(clients[i], "POST", "/public/quizzes/"+f.quiz.ID+"/join",
-			map[string]string{"name": fmt.Sprintf("Player %d", i)}, nil, 200)
+			map[string]string{"name": fmt.Sprintf("Player %d", i), "pin": f.quiz.PIN}, nil, 200)
 	}
 	f.control("start")
 	state := f.state(clients[0])

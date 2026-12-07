@@ -17,18 +17,18 @@ dem eigenen VPS hinter Cloudflare.
 
 | # | Thema | Entscheidung |
 |---|---|---|
-| E1 | Zugang | Link aufrufen → Quiz auswählen → Namen eingeben. Kein Login, keine Registrierung. |
+| E1 | Zugang | Link/QR aufrufen → Quiz auswählen → Namen und vierstellige Quiz-PIN eingeben → „Zum Quiz“ → Lobby. Kein Benutzerkonto. |
 | E2 | Teilnehmerzahl | Bis 30 gleichzeitig. Namen sind eindeutig; intern zählen IDs. |
 | E3 | Wiedereinstieg | Nach Reload/Verbindungsabbruch zurück ins laufende Spiel ohne Punktverlust (Cookie mit Teilnehmer-Token). |
 | E4 | Admin | Wechsel oben rechts ins Admin-Menü. Passwort aus Umgebungsvariable. Admin ist gleichzeitig Moderator. |
 | E5 | Bilder | Werden **unverändert** gezeigt. Keine automatische Unschärfe. Im Admin-Editor können Smileys/Sticker frei platziert, verschoben, skaliert (und gelöscht) werden, um Gesichter zu verdecken. |
 | E6 | Antwortauswahl | Bei jedem Bild stehen **alle Personen** des Quiz zur Wahl, alphabetisch sortiert, mit Suche/Filter. |
 | E7 | Personenverwaltung | Eigene Personenliste **je Quiz** (wird mit dem Quiz gelöscht). Pflege in UI und per API. |
-| E8 | Zeit | Countdown 60 s oben rechts **nur als Info**. Tippen ist bis zur Auflösung durch den Admin möglich (nach 60 s ohne Zeitbonus). Gemessen wird vom Rundenstart bis zum **letzten** Tipp. |
+| E8 | Zeit | Pro Quiz 1–600 Bonus-Sekunden pro Bild (Standard 60), nur vor Start änderbar. Countdown **nur als Info**; nach Ablauf ohne Bonus weiter tippen, bis zur Admin-Auflösung. Gemessen wird vom Rundenstart bis zum **letzten** Tipp. |
 | E8a | Tipp ändern | Bis zur Auflösung beliebig oft änderbar; danach gesperrt. Teilnehmende haben **keinerlei Steuerung** über den Ablauf. |
 | E9 | Wertung | Zuerst zählt richtig/falsch, dann Tempo (siehe Wertungsregel). |
 | E10 | Begleittext und Auflösung | Begleittext erscheint direkt mit dem Bild. Nach der Auflösung: richtiger Name und Zwischenstand. |
-| E10a | Zugang zum Quiz | Startseite zeigt nur Quiz, die der Admin **geöffnet** hat. Späteres Beitreten erlaubt; verpasste Runden zählen 0. |
+| E10a | Zugang zum Quiz | Nur geöffnete Quiz sichtbar. Später Beitretende warten serverseitig bis zur nächsten Bildfreigabe (nächste Runde oder Neustart); verpasste Runden zählen 0. |
 | E10b | Bildschirmfreigabe | Owner-Änderung 2026-12-07: separate Präsentationsansicht entfernt; Moderation = normale Quizansicht plus Steuerung, ohne eigene gewertete Tipps und ohne vorzeitige Lösungshinweise. |
 | E11 | Live-Anzeige | Teilnehmende sehen, wie viele schon getippt haben. |
 | E12 | Geräte | Primär Laptop/Desktop, mobil muss funktionieren (responsive). |
@@ -37,10 +37,11 @@ dem eigenen VPS hinter Cloudflare.
 | E15 | Sprache | Deutsch (Standard), Englisch umschaltbar per Flagge. |
 | E16 | Betrieb | Nur HTTP im Container; TLS übernimmt Cloudflare. VPS ist **amd64** → Image nur für linux/amd64. |
 | E17 | Schutz vor Schummeln | Teilnehmende sind IT-affin. Die Lösung darf vor der Auflösung **auf keinem Weg** zum Client gelangen (siehe Epic 6). |
+| E18 | Quiz-PIN und Neustarts | Owner-Erweiterung 2026-12-07: verpflichtende vierstellige PIN; administrative Einladungslinks/QR dürfen sie im URL-Fragment enthalten, öffentlich sichtbare QR nie. Rundenneustart löscht nur deren Wertung; kompletter Reset löscht alle Antworten/Punkte und behält Teilnehmende in der Lobby. |
 
 ### Wertungsregel (bestätigt)
 
-- Richtig: **1000 Punkte** + **Zeitbonus 0–500** (linear, 500 bei 0 s, 0 ab 60 s; Zeit des letzten Tipps).
+- Richtig: **1000 Punkte** + **Zeitbonus 0–500** (linear, 500 bei 0 s, 0 nach konfigurierter Bonuszeit; Zeit des letzten Tipps).
 - Falsch oder kein Tipp: 0 Punkte.
 - Rangfolge (Owner-Klarstellung bei Umsetzung): zuerst mehr Treffer, dann mehr
   Gesamtpunkte, dann geringere Gesamtzeit der Treffer.
@@ -100,7 +101,7 @@ Priorität: **MVP** = erste spielbare Version für das Team-Event; **Später** =
 
 - [x] **Q-10** Admin-Login per Passwort (Session-Cookie, HttpOnly, SameSite=Strict), Rate-Limit gegen Raten, Logout.
 - [x] **Q-11** Quiz anlegen, umbenennen, öffnen/schließen (Sichtbarkeit auf der Startseite), löschen (löscht alle Daten inkl. Dateien, mit Bestätigung).
-- [x] **Q-12** Personenverwaltung je Quiz: anlegen, umbenennen, löschen; Import als Liste (eine Person pro Zeile).
+- [x] **Q-12** Kombinierte Personen-/Bildverwaltung: anlegen, automatische Namens-/Textspeicherung, löschen; Import zeilenweise. Personen ohne Bild erscheinen als Upload-Platzhalter in der gemeinsamen Reihenfolge.
 - [x] **Q-13** Bilder hochladen (JPEG/PNG/WebP), richtige Person zuordnen, optionaler Begleittext, Reihenfolge per Drag & Drop.
 - [x] **Q-14** Upload-Verarbeitung: Typprüfung, Größenlimit, EXIF entfernen, verkleinern, Vorschaubild.
 
@@ -113,10 +114,10 @@ Priorität: **MVP** = erste spielbare Version für das Team-Event; **Später** =
 
 ### Epic 3 – Spielablauf (MVP)
 
-- [x] **Q-30** Startseite: nur geöffnete Quiz → Namen eingeben → Quiz-Übersicht mit Bild-/Personen-/Teilnehmerzahl und Wertungsregeln → ausdrücklich „Zum Quiz“. Beitritt auch während des Spiels (Einstieg in die aktuelle Runde). Teilnahmelink und lokal generierter QR-Code auf den Übersichten.
+- [x] **Q-30** Nur geöffnete Quiz → Namen/PIN eingeben → „Zum Quiz“ → synchronisierte Lobby bis zur Moderator-Freigabe. Später Beitretende warten bis zur nächsten Freigabe. QR-Codes auf den Übersichten vergrößerbar, als PNG kopierbar/speicherbar; PIN nur in administrativen Einladungen.
 - [x] **Q-31** Teilnehmer-Token im Cookie; Wiedereinstieg nach Reload in den aktuellen Zustand.
 - [x] **Q-32** Moderationsansicht: Start, nächste Runde, Auflösen, Skip, Stopp; Anzeige „x von y haben getippt“.
-- [x] **Q-33** Rundenansicht Teilnehmende: Bild + Begleittext als Sprechblasen-Zitat, Namensliste mit Suche und hervorgehobenem eigenen Tipp, Tipp bis zur Auflösung änderbar, runder 60-s-Info-Countdown oben rechts, Tipp-Zähler zwischen Titel und Uhr über dem Bild, grüner/roter Sync-Status. Keine Steuerelemente für den Ablauf.
+- [x] **Q-33** Rundenansicht Teilnehmende: Bild + Begleittext als Sprechblasen-Zitat, Namensliste mit Suche und hervorgehobenem eigenen Tipp, Tipp bis zur Auflösung änderbar, runder Countdown mit konfigurierter Bonuszeit, Tipp-Zähler zwischen Titel und Uhr über dem Bild, grüner/roter Sync-Status. Keine Steuerelemente für den Ablauf.
 - [x] **Q-34** Live-Synchronisation per SSE: Zustandswechsel, Tipp-Zähler, Countdown-Start (Serverzeit), Heartbeat.
 - [x] **Q-35** Antwortzeit serverseitig messen (Rundenstart → Eingang des letzten Tipps), nicht vom Client. Tipps nach Auflösung werden abgewiesen.
 - [x] **Q-36** Auflösung: Bild, richtiger Name, Begleittext, eigene Antwort richtig/falsch, Zwischenstand (Top 10 + eigener Platz).

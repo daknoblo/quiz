@@ -26,6 +26,8 @@ func (s *Server) manageRoutes() http.Handler {
 	m.HandleFunc("GET /quizzes", s.endpoint(s.listQuizzes))
 	m.HandleFunc("POST /quizzes", s.endpoint(s.createQuiz))
 	m.HandleFunc("GET /quizzes/{quiz}", s.endpoint(s.getQuiz))
+	m.HandleFunc("GET /quizzes/{quiz}/share", s.endpoint(s.shareQuiz))
+	m.HandleFunc("GET /quizzes/{quiz}/qr", s.endpoint(s.quizQR))
 	m.HandleFunc("PUT /quizzes/{quiz}", s.endpoint(s.updateQuiz))
 	m.HandleFunc("DELETE /quizzes/{quiz}", s.endpoint(s.deleteQuiz))
 	m.HandleFunc("GET /quizzes/{quiz}/persons", s.endpoint(s.listPersons))
@@ -38,6 +40,8 @@ func (s *Server) manageRoutes() http.Handler {
 	m.HandleFunc("GET /quizzes/{quiz}/images/{image}", s.endpoint(s.getImage))
 	m.HandleFunc("POST /quizzes/{quiz}/images", s.endpoint(s.addImage))
 	m.HandleFunc("PUT /quizzes/{quiz}/images/order", s.endpoint(s.orderImages))
+	m.HandleFunc("PUT /quizzes/{quiz}/content/order", s.endpoint(s.orderContent))
+	m.HandleFunc("POST /quizzes/{quiz}/content/shuffle", s.endpoint(s.shuffleContent))
 	m.HandleFunc("PUT /quizzes/{quiz}/images/{image}", s.endpoint(s.updateImage))
 	m.HandleFunc("DELETE /quizzes/{quiz}/images/{image}", s.endpoint(s.deleteImage))
 	m.HandleFunc("GET /quizzes/{quiz}/images/{image}/original", s.endpoint(s.adminImage))
@@ -123,7 +127,9 @@ func (s *Server) listQuizzes(w http.ResponseWriter, _ *http.Request) error {
 
 func (s *Server) createQuiz(w http.ResponseWriter, r *http.Request) error {
 	var body struct {
-		Title string `json:"title"`
+		Title        string `json:"title"`
+		PIN          string `json:"pin"`
+		BonusSeconds *int   `json:"bonus_seconds"`
 	}
 	if err := decode(r, &body); err != nil {
 		return err
@@ -131,7 +137,14 @@ func (s *Server) createQuiz(w http.ResponseWriter, r *http.Request) error {
 	if !validTitle(body.Title) {
 		return problem(400, "Titel: 1–120 Zeichen / title: 1–120 characters")
 	}
-	q := &Quiz{QuizMeta: QuizMeta{ID: newID(), Title: body.Title, Phase: "lobby"},
+	if body.PIN != "" && !validPIN(body.PIN) || body.BonusSeconds != nil && (*body.BonusSeconds < 1 || *body.BonusSeconds > 600) {
+		return problem(400, "PIN: vier Ziffern; Bonuszeit: 1–600 Sekunden / PIN: four digits; bonus duration: 1–600 seconds")
+	}
+	seconds := DefaultBonusSeconds
+	if body.BonusSeconds != nil {
+		seconds = *body.BonusSeconds
+	}
+	q := &Quiz{QuizMeta: QuizMeta{ID: newID(), Title: body.Title, Phase: "lobby", PIN: body.PIN, BonusSeconds: seconds},
 		Persons: []Person{}, Images: []Photo{}, Participants: []Participant{}, Rounds: []Round{}}
 	if err := s.store.Save(q); err != nil {
 		return err
@@ -152,16 +165,33 @@ func (s *Server) getQuiz(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) updateQuiz(w http.ResponseWriter, r *http.Request) error {
 	var body struct {
-		Title *string `json:"title"`
-		Open  *bool   `json:"open"`
+		Title        *string `json:"title"`
+		Open         *bool   `json:"open"`
+		PIN          *string `json:"pin"`
+		BonusSeconds *int    `json:"bonus_seconds"`
 	}
 	if err := decode(r, &body); err != nil {
 		return err
 	}
-	if body.Title == nil && body.Open == nil {
+	if body.Title == nil && body.Open == nil && body.PIN == nil && body.BonusSeconds == nil {
 		return problem(400, "Titel oder Öffnungsstatus erforderlich / title or open required")
 	}
 	return s.change(w, r, false, func(m *mutation) error {
+		if body.PIN != nil {
+			if !validPIN(*body.PIN) {
+				return problem(400, "PIN muss aus vier Ziffern bestehen / PIN must contain four digits")
+			}
+			m.q.PIN = *body.PIN
+		}
+		if body.BonusSeconds != nil {
+			if *body.BonusSeconds < 1 || *body.BonusSeconds > 600 {
+				return problem(400, "Bonuszeit: 1–600 Sekunden / bonus duration: 1–600 seconds")
+			}
+			if !m.q.editable() && *body.BonusSeconds != m.q.BonusSeconds {
+				return problem(409, "Bonuszeit nur vor dem Start ändern / change bonus duration before starting")
+			}
+			m.q.BonusSeconds = *body.BonusSeconds
+		}
 		if body.Title != nil {
 			if !validTitle(*body.Title) {
 				return problem(400, "Ungültiger Titel / invalid title")
@@ -342,6 +372,11 @@ func (s *Server) addImage(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		p.PersonID, p.Text, p.Order = person, text, len(m.q.Images)
+		if index := slices.Index(m.q.ContentOrder, person); index >= 0 {
+			m.q.ContentOrder[index] = p.ID
+		} else {
+			m.q.ContentOrder = append(m.q.ContentOrder, p.ID)
+		}
 		m.q.Images = append(m.q.Images, p)
 		return nil
 	})
@@ -366,7 +401,43 @@ func (s *Server) orderImages(w http.ResponseWriter, r *http.Request) error {
 			}
 			seen[id], p.Order = true, order
 		}
+		order := slices.Clone(body.IDs)
+		for _, id := range m.q.ContentOrder {
+			if m.q.person(id) != nil {
+				order = append(order, id)
+			}
+		}
+		m.q.ContentOrder = order
 		return nil
+	})
+}
+
+func (s *Server) orderContent(w http.ResponseWriter, r *http.Request) error {
+	var body struct {
+		IDs []string `json:"ids"`
+	}
+	if err := decode(r, &body); err != nil {
+		return err
+	}
+	return s.change(w, r, true, func(m *mutation) error {
+		if len(body.IDs) != len(m.q.ContentOrder) {
+			return problem(400, "Vollständige Eintragsreihenfolge erforderlich / full content order required")
+		}
+		seen := map[string]bool{}
+		for _, id := range body.IDs {
+			if !slices.Contains(m.q.ContentOrder, id) || seen[id] {
+				return problem(400, "Ungültige Reihenfolge / invalid content order")
+			}
+			seen[id] = true
+		}
+		m.q.ContentOrder = slices.Clone(body.IDs)
+		return nil
+	})
+}
+
+func (s *Server) shuffleContent(w http.ResponseWriter, r *http.Request) error {
+	return s.change(w, r, true, func(m *mutation) error {
+		return randomizeOrder(m.q.ContentOrder)
 	})
 }
 
@@ -398,7 +469,13 @@ func (s *Server) deleteImage(w http.ResponseWriter, r *http.Request) error {
 			return problem(404, "Bild nicht gefunden / image not found")
 		}
 		m.obsolete = append(m.obsolete, p.Original, p.Rendered, p.Thumb)
+		person := p.PersonID
+		index := slices.Index(m.q.ContentOrder, p.ID)
 		m.q.Images = slices.DeleteFunc(m.q.Images, func(p Photo) bool { return p.ID == r.PathValue("image") })
+		hasImage := slices.ContainsFunc(m.q.Images, func(p Photo) bool { return p.PersonID == person })
+		if index >= 0 && !hasImage {
+			m.q.ContentOrder[index] = person
+		}
 		sort.Slice(m.q.Images, func(i, j int) bool { return m.q.Images[i].Order < m.q.Images[j].Order })
 		for i := range m.q.Images {
 			m.q.Images[i].Order = i

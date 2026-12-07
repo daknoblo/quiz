@@ -63,6 +63,14 @@ func (s *Server) adminSession(r *http.Request) (session, bool) {
 	return v, ok && v.Expires.After(time.Now())
 }
 
+func (s *Server) adminAccess(r *http.Request) bool {
+	if _, ok := s.adminSession(r); ok {
+		return true
+	}
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	return ok && equalSecret(token, s.config.APIToken)
+}
+
 func (s *Server) sameOrigin(r *http.Request) bool {
 	if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
 		return false

@@ -76,9 +76,15 @@ Admin-Sessions werden absichtlich nicht zwischen mehreren Prozessen geteilt.
 ## Ein Quiz durchführen
 
 1. Oben rechts **Admin** öffnen und mit `QUIZ_ADMIN_PASSWORD` anmelden.
-2. Quiz anlegen, Personen zeilenweise importieren, Bilder zuordnen und optional
-   Begleittext ergänzen. JPEG, PNG und WebP, höchstens 12 MiB/30 Megapixel je Bild.
-   Die Reihenfolge lässt sich ziehen oder mit den Pfeiltasten-Schaltflächen ändern.
+2. Quiz anlegen und oben **Quiz-PIN** sowie **Bonus-Sekunden pro Bild** einstellen.
+   Personen zeilenweise hinzufügen: Sie erscheinen direkt als Einträge in
+   **Personen & Bildreihenfolge**. Dort je Person Bilder hochladen und Begleittext
+   ergänzen. JPEG, PNG und WebP, höchstens 12 MiB/30 Megapixel je Bild.
+   Namen, Texte und Einstellungen werden nach kurzer Tipp-Pause bzw. beim Verlassen
+   des Feldes automatisch gespeichert; Fehler und noch ausstehende Änderungen
+   werden angezeigt. Vor dem Verlassen mit ungespeicherten Änderungen wird gewarnt.
+   Die gemeinsame Reihenfolge lässt sich ziehen, mit Pfeilen ändern oder vor dem
+   Start per **„Zufällig mischen“** bei jedem Klick neu mischen.
 3. Im Sticker-Editor Smileys auf Gesichter ziehen oder per Klick hinzufügen;
    mit Maus/Touch verschieben, per Regler vergrößern oder löschen. Großzügig
    abdecken: Nur der bedeckte Bereich ist verborgen. Die Vorschau im Editor ist
@@ -87,19 +93,34 @@ Admin-Sessions werden absichtlich nicht zwischen mehreren Prozessen geteilt.
    einem eigenen Fenster öffnen. Für die Bildschirmfreigabe ausschließlich die
    Moderation verwenden, nie die Verwaltung mit Lösungen/Originalen. Eine
    gesonderte Präsentationsansicht gibt es nicht mehr.
+   Der Admin-Teilnahmelink und Admin-QR-Code enthalten die PIN. Ein Klick auf den
+   QR-Code öffnet eine mindestens doppelt große Ansicht mit **„QR-Code kopieren“**
+   zum Einfügen als Bild im Chat. Bei fehlender Clipboard-Unterstützung bleibt
+   **„Bild speichern“** verfügbar; Kopieren benötigt HTTPS oder einen lokalen
+   sicheren Browser-Kontext.
 5. Start → Auflösen → Nächste Runde. Überspringen gibt keine Punkte und verrät
    keine Lösung; Beenden überspringt eine noch aktive Runde und zeigt den Endstand.
    Nach der letzten aufgelösten Runde führt „Nächste Runde“ zur Siegerehrung.
+   **„Runde neu starten“** entfernt nur Tipps und Punkte der aktuellen Bildrunde,
+   startet deren Uhr neu und gibt das Bild erneut frei; frühere Runden bleiben
+   erhalten. **„Gesamtes Quiz zurücksetzen“** entfernt alle Antworten/Punkte und
+   bringt dieselben Teilnehmenden wieder in die Lobby. Beide Aktionen benötigen
+   eine ausdrückliche Bestätigung. Einzelne Teilnahmen können ebenfalls oben in
+   den Einstellungen entfernt werden.
 
 Die Personenliste ist in jeder Runde gleich und alphabetisch sortiert. Personen,
 Bilder, Zuordnungen und Sticker werden beim Start eingefroren; so kann die Liste
 keine Hinweise liefern und eine laufende Runde nicht nachträglich verändert
 werden. Auch bei einem geteilten Direktlink geben neue Mitspielende zunächst
-ihren Namen ein. Nach dem Beitritt erscheint immer die **Quiz-Übersicht** mit
-Bildanzahl, Personenanzahl, Teilnehmerzahl und Wertungsregeln. Erst **„Zum Quiz“**
-öffnet die Lobby bzw. die aktuelle Runde; bis dahin wird kein Rätselbild geladen.
-Ein Reload nach diesem Einstieg behält die gewählte Spielansicht bei, der Knopf
-„Quiz-Übersicht“ führt jederzeit zurück. Verpasste Runden zählen null.
+ihren Namen und die vierstellige PIN ein. **„Zum Quiz“** meldet sie an und bringt
+sie in die **Lobby** mit Bildanzahl, Personenanzahl, aktueller Teilnehmerzahl und
+Wertungsregeln. Erst der Moderator gibt das erste Bild frei; alle berechtigten
+Teilnehmenden erhalten es synchron per SSE. Wer während einer freigegebenen
+Bildrunde neu beitritt, wartet bis zur nächsten Runde oder einer ausdrücklich
+neu gestarteten Bildrunde. Das betrifft auch direkte Bildabrufe und eigene
+Antwort-Requests: Die Sperre wird auf dem Server durchgesetzt.
+Ein Reload stellt dieselbe Teilnahme wieder her, der Knopf „Quiz-Übersicht“
+führt jederzeit zurück. Verpasste Runden zählen null.
 „Schließen“ verhindert neue Beitritte, entfernt aber keine laufenden Spieler.
 
 Admin-Anmeldung und Spielteilnahme sind getrennt: Wer als Admin selbst spielen
@@ -109,7 +130,11 @@ Namensauswahl, ergänzt um die Steuerung; seine Auswahlfelder sind nicht bedienb
 Auch die Antworten der Moderations-Steuerung enthalten keine vorzeitige Lösung.
 
 QR-Codes werden ausschließlich lokal auf dem Server erzeugt und verweisen auf
-den Teilnahmelink, ohne Zugangstokens oder Spielernamen. In Produktion muss
+den Teilnahmelink, ohne Teilnehmer-Tokens oder Spielernamen. **Öffentliche**
+QR-Codes enthalten nie die PIN, administrative QR-Codes können sie enthalten.
+Die PIN steht im URL-Fragment (`#pin=0123`), wird im Beitrittsformular übernommen
+und anschließend aus der Adressleiste entfernt; das Fragment wird nicht als
+HTTP-URL an Server oder Proxy geschickt. In Produktion muss
 `QUIZ_BASE_URL` die öffentliche HTTPS-Origin enthalten, damit ein Smartphone
 nicht auf einen internen Hostnamen oder `localhost` verwiesen wird.
 Der Live-Status ist bei funktionierender Synchronisierung grün, bei
@@ -121,7 +146,11 @@ Ein bereits belegter Name kann nicht übernommen werden. Der Admin kann eine
 Teilnahme einschließlich aller Antworten/Punkte entfernen und den Namen freigeben.
 
 **Wertung:** Je Treffer 1000 Punkte plus linear 0–500 Zeitbonus (0 Sekunden: 500;
-ab 60 Sekunden: 0), auf ganze Punkte gerundet. Maßgeblich ist der Eingang des
+ab der konfigurierten Bonuszeit: 0), auf ganze Punkte gerundet. Je Quiz sind
+**1–600 Sekunden pro Bild** einstellbar, standardmäßig 60 Sekunden. Bei 30 Sekunden
+gibt es beispielsweise nach 15 Sekunden noch 250 Bonuspunkte und ab 30 Sekunden
+keinen Bonus mehr. Die Bonuszeit wird beim Rundenstart eingefroren und kann nur
+in der Lobby geändert werden. Maßgeblich ist der Eingang des
 **letzten** Tipps beim Server. Der Countdown ist nur Information: Ändern und Tippen
 bleiben bis zur Admin-Auflösung erlaubt. Rangfolge laut Owner-Klarstellung:
 **Treffer → Gesamtpunkte → geringere Gesamtzeit der Treffer**. Die ursprünglich
@@ -218,13 +247,17 @@ Unberechtigte Zugriffe auf Originale und Admin-Vorschaubilder liefern bewusst
 | Quiz | `GET/POST /quizzes`, `GET/PUT/DELETE /quizzes/{quiz}` |
 | Personen | `GET/POST …/persons`, `POST …/persons/bulk`, `GET/PUT/DELETE …/persons/{person}` |
 | Bilder | `GET/POST …/images` (Upload multipart), `GET/PUT/DELETE …/images/{image}`, `PUT …/images/order` |
+| Gemeinsame Reihenfolge | `PUT …/content/order` (Bild-IDs und Personen ohne Bild), `POST …/content/shuffle` |
+| Teilen | `GET …/share` (Link mit PIN), `GET …/qr?include_pin=1` (PNG mit PIN) |
 | Geschützte Admin-Bilder | `GET …/images/{image}/original`, `GET …/images/{image}/thumbnail` |
 | Sticker | `GET/POST/PUT …/images/{image}/stickers`, `GET/PUT/DELETE …/stickers/{sticker}` |
-| Moderation | `POST …/control/{start\|next\|reveal\|skip\|stop}` |
+| Moderation | `POST …/control/{start\|next\|reveal\|skip\|stop\|restart\|reset}` |
 | Ergebnisse/Teilnahme | `GET …/results`, `GET …/participants`, `DELETE …/participants/{participant}` |
 
 `PUT` auf Metadaten enthält Person-ID und Text; Quiz-Metadaten erlauben einzelne
-Felder `title` und `open`. Löschen eines Quiz erfordert `?confirm=<quiz-id>`.
+Felder `title`, `open`, `pin` (genau vier Ziffern) und `bonus_seconds` (1–600).
+Neue Quiz erhalten ohne PIN-Angabe eine zufällige PIN. Löschen eines Quiz erfordert
+`?confirm=<quiz-id>`.
 Stickerkoordinaten `x/y` sind relative Mittelpunkte (0–1), `size` ist der Durchmesser
 relativ zur kürzeren Bildkante (0,03–1); maximal 32 Sticker, Typen `smile`, `cool`,
 `neutral`. Die deckenden Smileys sind eigene, auf allen Systemen gleich gerenderte
@@ -249,7 +282,9 @@ curl --fail-with-body "$QUIZ_BASE_URL/api/v1/quizzes/$QUIZ_ID/control/start" \
 
 Browser-Teilnahme verwendet gesonderte Cookie-geschützte Endpunkte unter
 `/public/quizzes/{quiz}`: `POST /join`, `GET /state`, `GET /events` (SSE) und
-`POST /answers` mit `round_id` und opakem `choice`. Diese haben weder Admin-CRUD
+`POST /answers` mit `round_id` und opakem `choice`. `POST /join` benötigt
+`name` und `pin`; die PIN wird ausschließlich beim Beitritt geprüft. Diese
+Endpunkte haben weder Admin-CRUD
 noch Steuerung. Öffentliche Antwort auf jeden gültigen Tipp ist bytegleich
 `{"saved":true}` plus Zeilenumbruch, unabhängig von seiner Richtigkeit.
 `GET /public/quizzes/{quiz}` liefert die lösungsfreie Quiz-Übersicht,
@@ -257,6 +292,10 @@ noch Steuerung. Öffentliche Antwort auf jeden gültigen Tipp ist bytegleich
 für bereits Beigetretene und Admins sichtbar. Moderations-Zustand und -SSE liegen
 separat unter `/moderate/{quiz}/state` bzw. `/events` und benötigen eine
 Admin-Session; Admin-Cookies allein ersetzen keine Teilnehmer-Anmeldung.
+`include_pin=1` ist nur mit Admin-Session oder gültigem API-Token erlaubt,
+niemals anonym. Nach zehn falschen PINs je Quiz/Origin-IP wird der Beitritt
+für zehn Minuten gesperrt. Eine PIN-Änderung beendet bestehende Teilnahmen
+nicht; diese können vom Admin gezielt entfernt werden.
 
 ### Ordnerimport mit `quizctl`
 
@@ -264,6 +303,8 @@ Admin-Session; Admin-Cookies allein ersetzen keine Teilnehmer-Anmeldung.
 # bilder/quiz.yaml
 title: Teamrunde
 open: false
+pin: "0123"  # optional; sonst zufällig erzeugt
+bonus_seconds: 30
 persons:
   - Alice Example
   - Bert Example
@@ -320,7 +361,16 @@ zurückrufen; auch Sicherungen gemäß vereinbarter Aufbewahrung löschen.
 Keine Analyse-/Trackingdienste, kein externer Bilddienst. Cloudflare terminiert
 jedoch TLS und verarbeitet als vorgeschalteter Anbieter Verbindungsdaten.
 Ein Teilnahmelink ist kein Identitätsnachweis: Wer ihn erhält, kann mit einem
-freien Namen beitreten. Deshalb nur im vorgesehenen Team verteilen.
+freien Namen und gültiger PIN beitreten. Ein Link/QR-Code mit PIN ist selbst
+eine Zugangseinladung. Die vierstellige PIN ist eine zusätzliche Schranke
+mit Rate-Limit, kein Ersatz für einen starken Login. Deshalb nur im vorgesehenen
+Team verteilen und Links/QR-Bilder mit PIN nicht öffentlich veröffentlichen.
+Vorhandene Quiz erhalten beim ersten Start dieser Version automatisch eine
+zufällige PIN und behalten ihre bisherige Bonuszeit von 60 Sekunden. Die PIN
+steht anschließend in den Admin-Einstellungen; alte Links ohne PIN verlangen
+nun eine manuelle Eingabe. Bilder, Teilnahmen und bisherige Ergebnisse bleiben erhalten.
+Vor dem Upgrade eine Sicherung anlegen. Ältere Images kennen die neuen Einstellungen
+nicht; ein Rollback sollte deshalb zusammen mit der passenden Datensicherung erfolgen.
 
 ## Entwicklung und Auslieferung
 
