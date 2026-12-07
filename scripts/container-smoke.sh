@@ -88,7 +88,7 @@ smoke() (
     -e QUIZ_API_TOKEN="$token" "$image")
   health() {
     url="http://$(docker port "$container" 8080/tcp)"
-    curl -fsS --retry 30 --retry-connrefused --retry-delay 1 --retry-max-time 60 \
+    curl -fsS --retry 30 --retry-connrefused --retry-all-errors --retry-delay 1 --retry-max-time 60 \
       "$url/healthz" | jq -e '.status == "ok"'
     docker exec "$container" /container-init -healthcheck
     docker top "$container" -eo pid,uid,gid,args | awk '
@@ -191,7 +191,7 @@ nonroot() (
     -e QUIZ_API_TOKEN="$token" "$image")
   if [ "$writable" = true ]; then
     url="http://$(docker port "$container" 8080/tcp)"
-    curl -fsS --retry 30 --retry-connrefused --retry-delay 1 --retry-max-time 60 \
+    curl -fsS --retry 30 --retry-connrefused --retry-all-errors --retry-delay 1 --retry-max-time 60 \
       "$url/healthz" | jq -e '.status == "ok"'
     docker exec "$container" /container-init -healthcheck
     docker top "$container" -eo pid,uid,gid,args | awk '

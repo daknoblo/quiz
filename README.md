@@ -324,6 +324,9 @@ acht Sekunden inklusive SQLite-Close und Persistenz nach Neustart. Ein
 Docker-erstellter root-eigener Bind-Mount benötigt keine Vorbereitung; zusätzlich
 wird ein absichtlich auf root zurückgesetzter Datenbaum geprüft. Zwei weitere
 Fälle prüfen den Nicht-root-Bypass mit beschreibbarem bzw. unbeschreibbarem Mount.
+Beide Readiness-Prüfungen wiederholen auch vorübergehende Verbindungsabbrüche vor
+dem HTTP-Start (unverändert 30 Wiederholungen und 60 Sekunden Retry-Fenster);
+HTTP-Erfolg und `/healthz` mit `status: "ok"` bleiben erforderlich.
 Diese Smokes benötigen rootful Docker unter Linux sowie root oder
 passwortloses `sudo` für absichtlich falsch zugeordnete Testdateien und Cleanup;
 der normale Betrieb benötigt keine Host-Rechtebefehle.
