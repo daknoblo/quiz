@@ -721,7 +721,7 @@ components:
       required: [kind, x, y, size]
       properties:
         id: { type: string, description: Optional; bei vollständigem Ersetzen ignoriert. }
-        kind: { type: string, enum: [smile, cool, neutral] }
+        kind: { type: string, enum: [smile, cool, neutral, laugh, wink, hearts, surprise, sad, angry, sleep, tongue, party, mask, robot, anonymous, question, circle, square, bar, mosaic] }
         x: { type: number, minimum: 0, maximum: 1, description: Relativer Mittelpunkt horizontal. }
         y: { type: number, minimum: 0, maximum: 1, description: Relativer Mittelpunkt vertikal. }
         size: { type: number, minimum: 0.03, maximum: 1, description: Durchmesser relativ zur kürzeren Bildkante. }

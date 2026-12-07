@@ -305,6 +305,8 @@
     }
   }, 5000);
   const canvas = $("editor-canvas");
+  const palette = new Map([...document.querySelectorAll("[data-sticker]")].map((b) =>
+    [b.dataset.sticker, { image: b.querySelector("img"), shape: b.dataset.shape }]));
   const drawEditor = () => {
     if (!editor) return;
     const ctx = canvas.getContext("2d");
@@ -313,22 +315,14 @@
     for (const [index, sticker] of editor.stickers.entries()) {
       const radius = sticker.size * Math.min(canvas.width, canvas.height) / 2;
       const cx = sticker.x * canvas.width, cy = sticker.y * canvas.height;
-      // These colors are the raster image content, not UI theme colors.
-      ctx.fillStyle = "rgb(255 205 40)";
-      ctx.beginPath(); ctx.arc(cx, cy, radius, 0, 2 * Math.PI); ctx.fill();
-      ctx.fillStyle = "rgb(32 28 20)";
-      if (sticker.kind === "cool") ctx.fillRect(cx - .78 * radius, cy - .4 * radius, 1.56 * radius, .38 * radius);
-      else [-.34, .34].forEach((x) => ctx.fillRect(cx + (x - .12) * radius, cy - .38 * radius, .24 * radius, .28 * radius));
-      ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = .12 * radius; ctx.beginPath();
-      for (let x = -.5; x <= .5; x += .02) {
-        const y = sticker.kind === "neutral" ? .4 : .48 - .5 * x * x;
-        if (x === -.5) ctx.moveTo(cx + x * radius, cy + y * radius); else ctx.lineTo(cx + x * radius, cy + y * radius);
-      }
-      ctx.stroke();
+      const style = palette.get(sticker.kind);
+      if (!style) throw new Error(t("Unbekannter Sticker", "Unknown sticker"));
+      ctx.drawImage(style.image, cx - radius, cy - radius, radius * 2, radius * 2);
       if (index === editor.selected) {
         ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--cp-accent");
         ctx.lineWidth = Math.max(2, canvas.width / 400);
-        ctx.strokeRect(cx - radius, cy - radius, radius * 2, radius * 2);
+        const height = style.shape === "bar" ? radius * .28 : radius;
+        ctx.strokeRect(cx - radius, cy - height, radius * 2, height * 2);
       }
     }
     const selected = editor.stickers[editor.selected];
@@ -338,6 +332,7 @@
   };
   const openEditor = async (image) => {
     await flushSaves();
+    await Promise.all([...palette.values()].map((style) => style.image.decode()));
     const img = new Image();
     img.src = base + `/images/${image.id}/original`;
     await img.decode();
@@ -365,7 +360,7 @@
   canvas?.addEventListener("drop", (event) => {
     event.preventDefault();
     const kind = event.dataTransfer.getData("application/quiz-sticker");
-    if (["smile", "cool", "neutral"].includes(kind)) { const p = position(event); addSticker(kind, p.x, p.y); }
+    if (palette.has(kind)) { const p = position(event); addSticker(kind, p.x, p.y); }
   });
   canvas?.addEventListener("pointerdown", (event) => {
     const p = position(event);
@@ -373,7 +368,11 @@
     for (let i = editor.stickers.length - 1; i >= 0; i--) {
       const s = editor.stickers[i];
       const radius = s.size * Math.min(canvas.width, canvas.height) / 2;
-      if (Math.hypot((p.x - s.x) * canvas.width, (p.y - s.y) * canvas.height) <= radius) { editor.selected = i; break; }
+      const dx = Math.abs((p.x - s.x) * canvas.width), dy = Math.abs((p.y - s.y) * canvas.height);
+      const shape = palette.get(s.kind).shape;
+      const hit = shape === "bar" ? dx <= radius && dy <= radius * .28
+        : shape === "square" ? dx <= radius && dy <= radius : Math.hypot(dx, dy) <= radius;
+      if (hit) { editor.selected = i; break; }
     }
     if (editor.selected >= 0) {
       const s = editor.stickers[editor.selected];

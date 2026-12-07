@@ -201,7 +201,9 @@ tr.own { background: var(--cp-accent-soft); font-weight: 700; }
 dialog { color: var(--cp-text); background: var(--cp-surface); border: 1px solid var(--cp-border); border-radius: 16px; padding: 24px; max-width: 960px; width: calc(100% - 32px); max-height: 95vh; overflow-y: auto; }
 dialog::backdrop { background: var(--cp-overlay); }
 #editor-canvas { display: block; width: 100%; height: auto; touch-action: none; cursor: move; margin: 16px 0; border: 1px solid var(--cp-border); }
-.palette button { font-size: 2rem; background: var(--cp-surface-soft); border-color: var(--cp-border); }
+.palette { gap: 8px; }
+.palette button { display: grid; place-items: center; width: 64px; height: 64px; padding: 8px; background: var(--cp-surface-soft); border-color: var(--cp-border); }
+.palette img { width: 48px; height: 48px; pointer-events: none; }
 code { font-family: Consolas, "Courier New", Courier, monospace; }
 @media (max-width: 600px) {
   main { padding: 20px 16px; }

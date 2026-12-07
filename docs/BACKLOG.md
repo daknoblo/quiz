@@ -108,7 +108,7 @@ Priorität: **MVP** = erste spielbare Version für das Team-Event; **Später** =
 
 ### Epic 2 – Sticker-Editor (MVP)
 
-- [x] **Q-20** Editor im Admin: Emoji/Smiley aus Palette auf Bild ziehen, verschieben, skalieren, löschen (Maus + Touch).
+- [x] **Q-20** Editor im Admin: 20 deckende Gesichter und neutrale Abdeckungen aus gemeinsamer Server-/Vorschau-Palette; auf Bild ziehen, verschieben, skalieren, löschen (Maus + Touch).
 - [x] **Q-21** Overlays speichern (relative Koordinaten 0–1, damit unabhängig von der Anzeigegröße).
 - [x] **Q-22** Serverseitiges Rendern des Spielbilds (Original + Sticker) und Cache-Invalidierung bei Änderung.
 - [x] **Q-23** Teilnehmer erhalten nur das gerenderte Bild; Original nur für Admin.

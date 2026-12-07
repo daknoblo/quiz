@@ -288,9 +288,16 @@ Felder `title`, `open`, `pin` (genau vier Ziffern) und `bonus_seconds` (1–600)
 Neue Quiz erhalten ohne PIN-Angabe eine zufällige PIN. Löschen eines Quiz erfordert
 `?confirm=<quiz-id>`.
 Stickerkoordinaten `x/y` sind relative Mittelpunkte (0–1), `size` ist der Durchmesser
-relativ zur kürzeren Bildkante (0,03–1); maximal 32 Sticker, Typen `smile`, `cool`,
-`neutral`. Die deckenden Smileys sind eigene, auf allen Systemen gleich gerenderte
-Rasterformen, keine vom Betriebssystem abhängigen Emoji-Schriften.
+relativ zur kürzeren Bildkante (0,03–1); maximal 32 Sticker.
+Die Palette enthält **20 Varianten**: Lächeln, Sonnenbrille, neutral, Lachen,
+Zwinkern, Herzaugen, überrascht, traurig, wütend, schlafend, Zunge, Party,
+Mundschutz, Roboter, anonym, Fragezeichen, schwarzer Kreis, Quadrat, Balken und
+Mosaikabdeckung. Die technischen `kind`-Werte stehen in OpenAPI.
+Vorschau und Spielbild nutzen dieselben lokal gerenderten Formen, keine
+externen Bilder oder vom Betriebssystem abhängigen Emoji-Schriften.
+Auch die Mosaikabdeckung ist vollständig deckend und enthält keine aus dem
+Original abgeleiteten Bildinformationen. Abdeckungen immer großzügig über die
+Gesichter legen.
 
 ```sh
 export QUIZ_BASE_URL=http://127.0.0.1:8100

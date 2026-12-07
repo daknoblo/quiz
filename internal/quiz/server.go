@@ -30,6 +30,7 @@ func NewServer(c Config, store *Store, log *slog.Logger) *Server {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /assets/", http.FileServer(http.FS(web.Assets)))
+	mux.Handle("GET /assets/stickers/{kind}", s.endpoint(s.stickerImage))
 	mux.HandleFunc("GET /{$}", s.page("home"))
 	mux.HandleFunc("GET /admin", s.page("admin"))
 	mux.HandleFunc("GET /admin/quizzes/{quiz}", s.page("admin"))

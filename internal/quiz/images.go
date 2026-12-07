@@ -10,9 +10,11 @@ import (
 	"image/png"
 	"io"
 	"math"
+	"net/http"
 	"os"
 	"path/filepath"
 
+	stickerart "github.com/daknoblo/quiz/internal/stickers"
 	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 )
@@ -41,12 +43,12 @@ func normalizedImage(data []byte) (*image.RGBA, error) {
 }
 
 func validSticker(v Sticker) bool {
-	return (v.Kind == "smile" || v.Kind == "cool" || v.Kind == "neutral") &&
+	return stickerart.Valid(v.Kind) &&
 		!math.IsNaN(v.X) && !math.IsNaN(v.Y) && !math.IsNaN(v.Size) &&
 		v.X >= 0 && v.X <= 1 && v.Y >= 0 && v.Y <= 1 && v.Size >= .03 && v.Size <= 1
 }
 
-func renderStickers(src image.Image, stickers []Sticker) *image.RGBA {
+func renderStickers(src image.Image, stickers []Sticker) (*image.RGBA, error) {
 	b := src.Bounds()
 	dst := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	draw.Draw(dst, dst.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
@@ -54,31 +56,27 @@ func renderStickers(src image.Image, stickers []Sticker) *image.RGBA {
 	for _, s := range stickers {
 		cx, cy := s.X*float64(b.Dx()), s.Y*float64(b.Dy())
 		radius := s.Size * float64(min(b.Dx(), b.Dy())) / 2
-		left, right := max(0, int(cx-radius)), min(b.Dx(), int(cx+radius)+1)
-		top, bottom := max(0, int(cy-radius)), min(b.Dy(), int(cy+radius)+1)
-		for y := top; y < bottom; y++ {
-			for x := left; x < right; x++ {
-				nx, ny := (float64(x)-cx)/radius, (float64(y)-cy)/radius
-				if nx*nx+ny*ny > 1 {
-					continue
-				}
-				pixel := color.RGBA{R: 255, G: 205, B: 40, A: 255}
-				eye := ny > -.38 && ny < -.1 && (math.Abs(nx-.34) < .12 || math.Abs(nx+.34) < .12)
-				if s.Kind == "cool" {
-					eye = ny > -.4 && ny < -.02 && math.Abs(nx) < .78
-				}
-				mouth := math.Abs(ny-(.48-.5*nx*nx)) < .07 && math.Abs(nx) < .5
-				if s.Kind == "neutral" {
-					mouth = math.Abs(ny-.4) < .06 && math.Abs(nx) < .4
-				}
-				if eye || mouth {
-					pixel = color.RGBA{R: 32, G: 28, B: 20, A: 255}
-				}
-				dst.SetRGBA(x, y, pixel)
-			}
+		if err := stickerart.Draw(dst, s.Kind, cx, cy, radius); err != nil {
+			return nil, err
 		}
 	}
-	return dst
+	return dst, nil
+}
+
+func (s *Server) stickerImage(w http.ResponseWriter, r *http.Request) error {
+	kind := r.PathValue("kind")
+	if !stickerart.Valid(kind) {
+		return problem(404, "Sticker nicht gefunden / sticker not found")
+	}
+	data, err := stickerart.PNG(kind)
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "image/png")
+	if _, err := w.Write(data); err != nil {
+		s.log.Error("write sticker image", "error", err)
+	}
+	return nil
 }
 
 func (s *Server) imageDir(qid string) string {
@@ -129,7 +127,11 @@ func (s *Server) uploadImage(qid string, data io.Reader) (Photo, []string, error
 	if p.Original, err = write(img); err != nil {
 		return p, files, err
 	}
-	if p.Rendered, err = write(renderStickers(img, nil)); err != nil {
+	rendered, err := renderStickers(img, nil)
+	if err != nil {
+		return p, files, err
+	}
+	if p.Rendered, err = write(rendered); err != nil {
 		return p, files, err
 	}
 	scale := math.Min(1, 400/float64(max(img.Bounds().Dx(), img.Bounds().Dy())))
@@ -152,7 +154,11 @@ func (s *Server) rerender(qid string, p *Photo) (string, error) {
 	if closeErr != nil {
 		return "", closeErr
 	}
-	return writePNG(s.imageDir(qid), renderStickers(img, p.Stickers))
+	rendered, err := renderStickers(img, p.Stickers)
+	if err != nil {
+		return "", err
+	}
+	return writePNG(s.imageDir(qid), rendered)
 }
 
 func (s *Server) removeFiles(qid string, files []string) error {
