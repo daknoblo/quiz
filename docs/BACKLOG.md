@@ -37,7 +37,7 @@ dem eigenen VPS hinter Cloudflare.
 | E15 | Sprache | Deutsch (Standard), Englisch umschaltbar per Flagge. |
 | E16 | Betrieb | Nur HTTP im Container; TLS übernimmt Cloudflare. VPS ist **amd64** → Image nur für linux/amd64. |
 | E17 | Schutz vor Schummeln | Teilnehmer sind IT-affin. Die Lösung darf vor der Auflösung **auf keinem Weg** zum Client gelangen (siehe Epic 6). |
-| E18 | Quiz-PIN und Neustarts | Owner-Erweiterung 2026-12-07: verpflichtende vierstellige PIN; Links/QR für Admins und bereits beigetretene Teilnehmer enthalten sie im URL-Fragment, anonyme Besucher erhalten sie nie. Rundenneustart löscht nur deren Wertung; kompletter Reset löscht alle Antworten/Punkte und behält Teilnehmer in der Lobby. |
+| E18 | Quiz-PIN und Neustarts | Owner-Erweiterung 2026-12-07: verpflichtende vierstellige PIN; autorisierte Links/QR verwenden einen HMAC-geschützten Einladungscode statt einer lesbaren PIN. Anonyme Besucher erhalten keinen Zugangscode. Rundenneustart löscht nur deren Wertung; kompletter Reset löscht alle Antworten/Punkte und behält Teilnehmer in der Lobby. |
 | E19 | Auflösung und Finale | Eigener Tipp, Richtigkeit, Zeit (auch falsch), Punkte und Ergebnis-Emoji nach Auflösung. Moderator darf erst dann Original und Spielbild umschalten. Im Finale rangweise Freigabe vom letzten bis zum ersten Platz, Gleichstände gemeinsam; verdeckte Ergebnisse bleiben serverseitig verborgen. |
 
 ### Wertungsregel (bestätigt)

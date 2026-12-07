@@ -202,8 +202,8 @@ func TestPINSharingIsAvailableOnlyToAuthorizedViewers(t *testing.T) {
 	if err := json.Unmarshal(f.request(player, "GET", base, nil, nil, 200), &info); err != nil {
 		t.Fatal(err)
 	}
-	if !info.CanSharePIN || !strings.HasSuffix(info.JoinURL, "#pin="+f.quiz.PIN) {
-		t.Fatal("authorized join link lacks PIN")
+	if !info.CanSharePIN || !strings.Contains(info.JoinURL, "#invite=") {
+		t.Fatal("authorized join link lacks invitation")
 	}
 	f.request(player, "GET", base+"/share", nil, nil, 200)
 	f.request(player, "GET", base+"/qr?include_pin=1", nil, nil, 200)
@@ -211,8 +211,8 @@ func TestPINSharingIsAvailableOnlyToAuthorizedViewers(t *testing.T) {
 		t.Fatal("overview does not count joined participants")
 	}
 	f.api("PUT", "/quizzes/"+f.quiz.ID, map[string]string{"pin": "0987"}, 200, &f.quiz)
-	if !strings.HasSuffix(f.state(player).JoinURL, "#pin=0987") {
-		t.Fatal("authorized state did not update invitation PIN")
+	if link := f.state(player).JoinURL; link == info.JoinURL || !strings.Contains(link, "#invite=") {
+		t.Fatal("authorized state did not update invitation after PIN change")
 	}
 }
 

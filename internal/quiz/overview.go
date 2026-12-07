@@ -72,7 +72,8 @@ func (s *Server) quizQR(w http.ResponseWriter, r *http.Request) error {
 			return problem(403, "PIN-QR erst nach Beitritt / PIN QR requires quiz participation")
 		}
 	}
-	data, err := qrcode.Encode(s.joinURL(r, q, withPIN), qrcode.Medium, 640)
+	// Whole-sized modules stay sharp as invitation URLs increase QR density.
+	data, err := qrcode.Encode(s.joinURL(r, q, withPIN), qrcode.Medium, -8)
 	if err != nil {
 		return err
 	}
@@ -95,7 +96,7 @@ func (s *Server) joinURL(r *http.Request, q *Quiz, withPIN bool) string {
 	}
 	link := origin + "/play/" + q.ID
 	if withPIN {
-		link += "#pin=" + q.PIN
+		link += "#invite=" + s.invitation(q)
 	}
 	return link
 }

@@ -140,7 +140,9 @@ func TestQuizOverviewAndQRCodeShareExactJoinLink(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		code, err := qrcode.NewQRCodeReader().Decode(bitmap, nil)
+		code, err := qrcode.NewQRCodeReader().Decode(bitmap, map[gozxing.DecodeHintType]any{
+			gozxing.DecodeHintType_PURE_BARCODE: true,
+		})
 		if err != nil {
 			t.Fatalf("QR cannot be decoded: %v", err)
 		}

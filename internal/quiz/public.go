@@ -198,8 +198,9 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request) error {
 		return problem(403, "Quiz geschlossen / quiz closed")
 	}
 	var body struct {
-		Name string `json:"name"`
-		PIN  string `json:"pin"`
+		Name   string `json:"name"`
+		PIN    string `json:"pin"`
+		Invite string `json:"invite"`
 	}
 	if err := decode(r, &body); err != nil {
 		return err
@@ -209,10 +210,14 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request) error {
 		w.Header().Set("Retry-After", "600")
 		return problem(429, "PIN-Eingabe für zehn Minuten gesperrt / PIN entry locked for ten minutes")
 	}
-	if !validPIN(body.PIN) || !equalSecret(body.PIN, q.PIN) {
+	pinValid := validPIN(body.PIN) && equalSecret(body.PIN, q.PIN)
+	if !pinValid && !s.validInvitation(q, body.Invite) {
 		if !s.allow(pinKey, 10, 10*time.Minute) {
 			w.Header().Set("Retry-After", "600")
 			return problem(429, "Zu viele PIN-Versuche / too many PIN attempts")
+		}
+		if body.Invite != "" {
+			return problem(410, "Einladung ungültig oder geändert; bitte Quiz-PIN eingeben / invitation invalid or changed; please enter the quiz PIN")
 		}
 		return problem(403, "PIN ungültig / invalid PIN")
 	}

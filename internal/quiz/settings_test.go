@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image/png"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -52,7 +53,9 @@ func TestPINRequiredAndNeverReturnedToGuests(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		code, err := qrcode.NewQRCodeReader().Decode(bitmap, nil)
+		code, err := qrcode.NewQRCodeReader().Decode(bitmap, map[gozxing.DecodeHintType]any{
+			gozxing.DecodeHintType_PURE_BARCODE: true,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -63,7 +66,16 @@ func TestPINRequiredAndNeverReturnedToGuests(t *testing.T) {
 		t.Fatal("public QR bypasses PIN")
 	}
 	adminQR := decode(f.api("GET", "/quizzes/"+f.quiz.ID+"/qr?include_pin=1", nil, 200, nil))
-	if adminQR != f.http.URL+"/play/"+f.quiz.ID+"#pin=0123" {
+	link, err := url.Parse(adminQR)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fragment, err := url.ParseQuery(link.Fragment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if link.Scheme+"://"+link.Host+link.Path != f.http.URL+"/play/"+f.quiz.ID ||
+		fragment.Get("pin") != "" || len(fragment.Get("invite")) != 43 {
 		t.Fatalf("incorrect private QR: %s", adminQR)
 	}
 	f.request(guest, "POST", base+"/join", map[string]string{"name": "Player", "pin": "0123"}, nil, 200)

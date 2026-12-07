@@ -164,15 +164,37 @@
   let lastSync = Date.now();
   const choices = new Map();
   const formatTime = (ms) => ms == null ? "—" : `${(ms / 1000).toLocaleString(lang, { minimumFractionDigits: 2, maximumFractionDigits: 3 })} s`;
-  if (!moderator) {
-    const fragment = new URLSearchParams(location.hash.slice(1));
-    if (fragment.has("pin")) {
+  let invitation = "";
+  const setInvitation = (token) => {
+    invitation = token;
+    $("quiz-pin").disabled = !!token;
+    $("quiz-pin").required = !token;
+    $("quiz-pin").value = "";
+    $("quiz-pin").placeholder = token ? "••••" : "";
+    $("invitation-note").hidden = !token;
+  };
+  const readInvitation = (fragment) => {
+    if (fragment.has("invite")) setInvitation(fragment.get("invite") || "");
+    else if (fragment.has("pin")) {
+      setInvitation("");
       $("quiz-pin").value = fragment.get("pin");
-      fragment.delete("pin");
-      const clean = new URL(location.href);
-      clean.hash = fragment.toString();
-      history.replaceState(history.state, "", clean);
     }
+  };
+  if (!moderator) {
+    const readURLInvitation = () => {
+      const fragment = new URLSearchParams(location.hash.slice(1));
+      if (fragment.has("pin") || fragment.has("invite")) {
+        readInvitation(fragment);
+        clearError();
+        fragment.delete("pin");
+        fragment.delete("invite");
+        const clean = new URL(location.href);
+        clean.hash = fragment.toString();
+        history.replaceState(history.state, "", clean);
+      }
+    };
+    readURLInvitation();
+    window.addEventListener("hashchange", readURLInvitation);
   }
   const connection = (message, status = "pending") => {
     $("connection").textContent = message;
@@ -207,7 +229,7 @@
     if (info.join_url) {
       document.querySelectorAll("[data-join-link]").forEach((a) => { a.href = info.join_url; });
       if (!moderator && !info.joined) {
-        $("quiz-pin").value = new URLSearchParams(new URL(info.join_url).hash.slice(1)).get("pin") || $("quiz-pin").value;
+        readInvitation(new URLSearchParams(new URL(info.join_url).hash.slice(1)));
       }
     }
     const qrURL = publicBase + "/qr" + (info.can_share_pin ? "?include_pin=1" : "");
@@ -477,7 +499,15 @@
     });
   };
   $("join-form")?.addEventListener("submit", run(async () => {
-    await request(publicBase + "/join", { method: "POST", body: JSON.stringify({ name: $("player-name").value.trim(), pin: $("quiz-pin").value }) });
+    try {
+      await request(publicBase + "/join", { method: "POST", body: JSON.stringify({ name: $("player-name").value.trim(), pin: $("quiz-pin").value, invite: invitation }) });
+    } catch (err) {
+      if (err.status === 410 && invitation) {
+        setInvitation("");
+        $("quiz-pin").focus();
+      }
+      throw err;
+    }
     updateOverview(await request(publicBase));
     rememberEntry(true);
     draw(await request(base + "/state"));

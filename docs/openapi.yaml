@@ -415,10 +415,10 @@ paths:
     get:
       tags: [Quiz]
       operationId: getShareLink
-      summary: Administrativen Teilnahmelink inklusive PIN im URL-Fragment lesen
+      summary: Administrativen Teilnahmelink mit undurchsichtigem Einladungscode lesen
       responses:
         "200":
-          description: Link zum Teilen (enthält PIN)
+          description: Link zum Teilen (HMAC-basierter Zugangscode im Fragment, keine lesbare PIN)
           content:
             application/json:
               schema:
@@ -439,7 +439,7 @@ paths:
         - in: query
           name: include_pin
           schema: { type: string, enum: ["0", "1"], default: "0" }
-          description: 1 integriert die PIN in den Beitrittslink.
+          description: 1 integriert einen geschützten Einladungscode. Parametername aus Kompatibilität, keine lesbare PIN.
       responses:
         "200": { $ref: "#/components/responses/PNG" }
         "401": { $ref: "#/components/responses/Error" }

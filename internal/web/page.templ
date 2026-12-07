@@ -96,7 +96,7 @@ templ Game(lang, mode, qid string) {
 				<figure class="share-qr">
 					<button type="button" class="qr-trigger" data-qr aria-label={ tr(lang, "QR-Code vergrößern", "Enlarge QR code") }>
 						if mode == "moderate" {
-							<img id="overview-qr" src={ "/public/quizzes/" + qid + "/qr?include_pin=1" } width="160" height="160" alt={ tr(lang, "QR-Code mit Quiz-PIN", "QR code with quiz PIN") }/>
+							<img id="overview-qr" src={ "/public/quizzes/" + qid + "/qr?include_pin=1" } width="160" height="160" alt={ tr(lang, "Einladungs-QR-Code", "Invitation QR code") }/>
 						} else {
 							<img id="overview-qr" src={ "/public/quizzes/" + qid + "/qr" } width="160" height="160" alt={ tr(lang, "QR-Code zum Beitrittslink dieses Quiz", "QR code for this quiz's join link") }/>
 						}
@@ -120,6 +120,7 @@ templ Game(lang, mode, qid string) {
 							<button>{ tr(lang, "Zum Quiz →", "Enter quiz →") }</button>
 						</div>
 					</form>
+					<p id="invitation-note" class="success" hidden>{ tr(lang, "Einladungslink erkannt – keine PIN-Eingabe nötig.", "Invitation recognized – no PIN entry needed.") }</p>
 					<p class="muted">{ tr(lang, "Für den Wiedereinstieg denselben Browser verwenden. Der Moderator kann einen verlorenen Namen zurücksetzen.", "Use the same browser to reconnect. The moderator can reset a lost name.") }</p>
 				</div>
 				<div id="entry-actions" hidden>
@@ -205,10 +206,10 @@ templ Admin(lang, qid string) {
 				</form>
 				<aside class="settings-share">
 					<figure class="share-qr">
-						<button type="button" class="qr-trigger" data-qr aria-label={ tr(lang, "QR-Code mit PIN vergrößern", "Enlarge QR code with PIN") }><img id="admin-qr" src={ "/public/quizzes/" + qid + "/qr?include_pin=1" } width="160" height="160" alt={ tr(lang, "QR-Code inklusive Quiz-PIN", "QR code including quiz PIN") }/></button>
-						<figcaption>{ tr(lang, "Dieser QR-Code enthält die PIN.", "This QR code includes the PIN.") }</figcaption>
+						<button type="button" class="qr-trigger" data-qr aria-label={ tr(lang, "Einladungs-QR vergrößern", "Enlarge invitation QR") }><img id="admin-qr" src={ "/public/quizzes/" + qid + "/qr?include_pin=1" } width="160" height="160" alt={ tr(lang, "QR-Code mit geschütztem Einladungscode", "QR code with protected invitation code") }/></button>
+						<figcaption>{ tr(lang, "Beitritt ohne sichtbare PIN über den Einladungscode.", "Join using an invitation code without exposing the PIN.") }</figcaption>
 					</figure>
-					<label for="share-link">{ tr(lang, "Teilnahmelink inklusive PIN", "Join link including PIN") }</label>
+					<label for="share-link">{ tr(lang, "Teilnahmelink mit Einladungscode", "Join link with invitation code") }</label>
 					<input id="share-link" readonly/>
 					<button id="copy-share" class="secondary">{ tr(lang, "Link kopieren", "Copy link") }</button>
 				</aside>

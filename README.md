@@ -101,7 +101,8 @@ die Liste sofort aktualisiert.
    Moderation verwenden, nie die Verwaltung mit Lösungen/Originalen. Eine
    gesonderte Präsentationsansicht gibt es nicht mehr.
    Teilnahmelinks und QR-Codes für Admins und bereits beigetretene Teilnehmer
-   enthalten immer die PIN; das Formular übernimmt sie automatisch. Ein Klick auf den
+   enthalten einen geschützten Einladungscode statt einer lesbaren PIN;
+   damit ist keine PIN-Eingabe nötig. Ein Klick auf den
    QR-Code öffnet eine mindestens doppelt große Ansicht mit **„QR-Code kopieren“**
    zum Einfügen als Bild im Chat. Bei fehlender Clipboard-Unterstützung bleibt
    **„Bild speichern“** verfügbar; Kopieren benötigt HTTPS oder einen lokalen
@@ -161,12 +162,17 @@ abgegebenen Tipps (auch falsche/übersprungene), Basis-, Bonus- und Gesamtpunkte
 
 QR-Codes werden ausschließlich lokal auf dem Server erzeugt und verweisen auf
 den Teilnahmelink, ohne Teilnehmer-Tokens oder Spielernamen. **Öffentliche**
-Links/QR-Codes für noch nicht beigetretene Besucher enthalten nie die PIN.
-Admins und bereits beigetretene Teilnehmer erhalten PIN-haltige Einladungen,
+Links/QR-Codes für noch nicht beigetretene Besucher enthalten keinen Zugangscode.
+Admins und bereits beigetretene Teilnehmer erhalten geschützte Einladungen,
 auch in der Quiz-Übersicht und der öffentlichen Quiz-Liste nach erfolgtem Beitritt.
-Die PIN steht im URL-Fragment (`#pin=0123`), wird im Beitrittsformular übernommen
-und anschließend aus der Adressleiste entfernt; das Fragment wird nicht als
-HTTP-URL an Server oder Proxy geschickt. In Produktion muss
+Im URL-Fragment steht ein undurchsichtiger Code (`#invite=…`), aus dem die PIN
+nicht abgelesen werden kann. Er ist mit HMAC-SHA-256 an Quiz, aktuelle PIN und
+den serverseitigen API-Schlüssel gebunden. Der Browser übernimmt ihn für den
+Beitritt, zeigt im PIN-Feld nur eine Maskierung und entfernt das Fragment aus
+der Adressleiste. Die PIN selbst muss dafür nicht an den Browser übertragen
+werden. Ein Link oder QR-Code bleibt aber ein Zugangsschlüssel, kein
+Identitätsnachweis. Das Fragment wird nicht als HTTP-URL an Server oder Proxy
+geschickt. In Produktion muss
 `QUIZ_BASE_URL` die öffentliche HTTPS-Origin enthalten, damit ein Smartphone
 nicht auf einen internen Hostnamen oder `localhost` verwiesen wird.
 Der Live-Status ist bei funktionierender Synchronisierung grün, bei
@@ -270,7 +276,7 @@ Vollständiger Vertrag: [`docs/openapi.yaml`](docs/openapi.yaml), Basis `/api/v1
 Alle Endpunkte benötigen `Authorization: Bearer <QUIZ_API_TOKEN>`. Dieses Token
 ist **administrativ** und darf nie an Teilnehmer oder in Browser-JavaScript.
 Verglichen wird in konstanter Zeit; Fehler sind JSON mit `error` und passendem
-HTTP-Status (400/401/403/404/409/413/429/500).
+HTTP-Status (400/401/403/404/409/410/413/429/500).
 Unberechtigte Zugriffe auf Originale und Admin-Vorschaubilder liefern bewusst
 404 statt einer Bestätigung, dass das Bild existiert.
 
@@ -280,7 +286,7 @@ Unberechtigte Zugriffe auf Originale und Admin-Vorschaubilder liefern bewusst
 | Personen | `GET/POST …/persons`, `POST …/persons/bulk`, `GET/PUT/DELETE …/persons/{person}` |
 | Bilder | `GET/POST …/images` (Upload multipart), `GET/PUT/DELETE …/images/{image}`, `PUT …/images/order` |
 | Gemeinsame Reihenfolge | `PUT …/content/order` (Bild-IDs und Personen ohne Bild), `POST …/content/shuffle` |
-| Teilen | `GET …/share` (Link mit PIN), `GET …/qr?include_pin=1` (PNG mit PIN) |
+| Teilen | `GET …/share` (Link mit Einladungscode), `GET …/qr?include_pin=1` (PNG mit Einladungscode; Parametername aus Kompatibilität) |
 | Geschützte Admin-Bilder | `GET …/images/{image}/original`, `GET …/images/{image}/thumbnail` |
 | Sticker | `GET/POST/PUT …/images/{image}/stickers`, `GET/PUT/DELETE …/stickers/{sticker}` |
 | Moderation | `POST …/control/{start\|next\|reveal\|skip\|stop\|restart\|reset\|reveal-result}` |
@@ -322,7 +328,7 @@ curl --fail-with-body "$QUIZ_BASE_URL/api/v1/quizzes/$QUIZ_ID/control/start" \
 Browser-Teilnahme verwendet gesonderte Cookie-geschützte Endpunkte unter
 `/public/quizzes/{quiz}`: `POST /join`, `GET /state`, `GET /events` (SSE) und
 `POST /answers` mit `round_id` und opakem `choice`. `POST /join` benötigt
-`name` und `pin`; die PIN wird ausschließlich beim Beitritt geprüft. Diese
+`name` und entweder `pin` oder einen gültigen `invite`-Code. Diese
 Endpunkte haben weder Admin-CRUD
 noch Steuerung. Öffentliche Antwort auf jeden gültigen Tipp ist bytegleich
 `{"saved":true}` plus Zeilenumbruch, unabhängig von seiner Richtigkeit.
@@ -335,8 +341,13 @@ Admin-Session; Admin-Cookies allein ersetzen keine Teilnehmer-Anmeldung.
 niemals anonym. Nach zehn falschen PINs je Quiz/Origin-IP wird der Beitritt
 für zehn Minuten gesperrt. Eine PIN-Änderung beendet bestehende Teilnahmen
 nicht; diese können vom Admin gezielt entfernt werden.
-`GET /public/quizzes/{quiz}/share` liefert nach Beitritt den PIN-haltigen
+`GET /public/quizzes/{quiz}/share` liefert nach Beitritt den geschützten
 Einladungslink; solche Links werden auch im eigenen Zustand/SSE aktualisiert.
+Ungültige/geänderte Einladungscodes liefern HTTP 410; die UI bietet dann die
+manuelle PIN-Eingabe an. PIN- oder API-Token-Rotation macht bisherige
+Einladungscodes ungültig, bestehende Teilnehmer-Cookies bleiben gültig.
+Alte Links mit `#pin=…` funktionieren weiterhin, enthalten jedoch nach wie vor
+eine lesbare PIN; sie müssen durch neu kopierte Einladungslinks ersetzt werden.
 `GET …/results/{participant}` ist unter `/public/quizzes/{quiz}` bzw.
 `/moderate/{quiz}` nur für bereits aufgedeckte Finalplätze zugänglich.
 Die administrative Bearer-API bleibt für den Owner vollständig lesbar.
@@ -405,7 +416,7 @@ zurückrufen; auch Sicherungen gemäß vereinbarter Aufbewahrung löschen.
 Keine Analyse-/Trackingdienste, kein externer Bilddienst. Cloudflare terminiert
 jedoch TLS und verarbeitet als vorgeschalteter Anbieter Verbindungsdaten.
 Ein Teilnahmelink ist kein Identitätsnachweis: Wer ihn erhält, kann mit einem
-freien Namen und gültiger PIN beitreten. Ein Link/QR-Code mit PIN ist selbst
+freien Namen und gültiger PIN beitreten. Ein Link/QR-Code mit Einladungscode ist selbst
 eine Zugangseinladung. Die vierstellige PIN ist eine zusätzliche Schranke
 mit Rate-Limit, kein Ersatz für einen starken Login. Deshalb nur im vorgesehenen
 Team verteilen und Links/QR-Bilder mit PIN nicht öffentlich veröffentlichen.

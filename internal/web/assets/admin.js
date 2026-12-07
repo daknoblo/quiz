@@ -270,7 +270,7 @@
     await flushSaves();
     if (!navigator.clipboard?.writeText) throw new Error(t("Kopieren nicht unterstützt; den Link im Textfeld manuell kopieren.", "Clipboard unavailable; copy the link from the text field."));
     await navigator.clipboard.writeText($("share-link").value);
-    $("settings-status").textContent = t("Teilnahmelink mit PIN kopiert.", "Join link with PIN copied.");
+    $("settings-status").textContent = t("Teilnahmelink mit geschütztem Einladungscode kopiert.", "Join link with protected invitation code copied.");
   }));
   const reset = async (action) => {
     const message = action === "restart"
