@@ -133,6 +133,9 @@ func (s *Server) resultDetails(w http.ResponseWriter, r *http.Request) error {
 
 func projectModerator(q *Quiz, now time.Time) PublicState {
 	v := project(q, nil, now)
+	if q.Phase == "lobby" {
+		v.UncoveredImages = q.uncoveredImages()
+	}
 	if round := q.round(); q.Phase == "revealed" && round != nil && round.Status == "revealed" {
 		v.OriginalURL = "/moderate/" + q.ID + "/original/" + round.Media
 	}

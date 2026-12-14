@@ -134,31 +134,45 @@ func (s *Server) uploadImage(qid string, data io.Reader) (Photo, []string, error
 	if p.Rendered, err = write(rendered); err != nil {
 		return p, files, err
 	}
-	scale := math.Min(1, 400/float64(max(img.Bounds().Dx(), img.Bounds().Dy())))
-	thumb := image.NewRGBA(image.Rect(0, 0, max(1, int(float64(img.Bounds().Dx())*scale)), max(1, int(float64(img.Bounds().Dy())*scale))))
-	xdraw.CatmullRom.Scale(thumb, thumb.Bounds(), img, img.Bounds(), draw.Src, nil)
-	p.Thumb, err = write(thumb)
+	p.Thumb, err = write(thumbnail(img))
 	return p, files, err
 }
 
-func (s *Server) rerender(qid string, p *Photo) (string, error) {
+func thumbnail(img image.Image) *image.RGBA {
+	b := img.Bounds()
+	scale := math.Min(1, 400/float64(max(b.Dx(), b.Dy())))
+	thumb := image.NewRGBA(image.Rect(0, 0, max(1, int(float64(b.Dx())*scale)), max(1, int(float64(b.Dy())*scale))))
+	xdraw.CatmullRom.Scale(thumb, thumb.Bounds(), img, b, draw.Src, nil)
+	return thumb
+}
+
+// rerender writes the game image with the current stickers and an admin
+// thumbnail of that same result, so the management list shows the coverage.
+func (s *Server) rerender(qid string, p *Photo) (rendered, thumb string, err error) {
 	f, err := os.Open(filepath.Join(s.imageDir(qid), p.Original))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	img, _, decodeErr := image.Decode(f)
 	closeErr := f.Close()
 	if decodeErr != nil {
-		return "", decodeErr
+		return "", "", decodeErr
 	}
 	if closeErr != nil {
-		return "", closeErr
+		return "", "", closeErr
 	}
-	rendered, err := renderStickers(img, p.Stickers)
+	covered, err := renderStickers(img, p.Stickers)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return writePNG(s.imageDir(qid), rendered)
+	if rendered, err = writePNG(s.imageDir(qid), covered); err != nil {
+		return "", "", err
+	}
+	if thumb, err = writePNG(s.imageDir(qid), thumbnail(covered)); err != nil {
+		_ = os.Remove(filepath.Join(s.imageDir(qid), rendered))
+		return "", "", err
+	}
+	return rendered, thumb, nil
 }
 
 func (s *Server) removeFiles(qid string, files []string) error {

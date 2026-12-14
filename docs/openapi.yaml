@@ -327,7 +327,7 @@ paths:
     get:
       tags: [Bilder]
       operationId: getThumbnail
-      summary: Admin-Vorschau des bereinigten Originals lesen
+      summary: Admin-Vorschau (bereinigtes Bild mit eingerechneten Stickern) lesen
       responses:
         "200": { $ref: "#/components/responses/PNG" }
         "401": { $ref: "#/components/responses/Error" }
@@ -719,7 +719,7 @@ components:
           description: Von der internen Person-ID unabhängiger öffentlicher Auswahl-Key.
     Image:
       type: object
-      required: [id, person_id, text, order, stickers, name_warning]
+      required: [id, person_id, text, order, stickers, sticker_count, name_warning]
       properties:
         id: { $ref: "#/components/schemas/ID" }
         person_id: { $ref: "#/components/schemas/ID" }
@@ -729,6 +729,10 @@ components:
         stickers:
           type: array
           items: { $ref: "#/components/schemas/Sticker" }
+        sticker_count:
+          type: integer
+          minimum: 0
+          description: Anzahl der Sticker (`stickers.length`); 0 bedeutet, das Spielbild zeigt das Original ohne Abdeckung.
     StickerInput:
       type: object
       additionalProperties: false

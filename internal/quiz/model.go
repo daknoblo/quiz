@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"math"
 	"sort"
 	"strings"
@@ -54,6 +55,26 @@ type Photo struct {
 	Thumb    string    `json:"-"`
 	Stickers []Sticker `json:"stickers"`
 	Warning  bool      `json:"name_warning"`
+}
+
+// MarshalJSON adds the derived sticker_count, so list clients need not count.
+func (p Photo) MarshalJSON() ([]byte, error) {
+	type plain Photo
+	return json.Marshal(struct {
+		plain
+		StickerCount int `json:"sticker_count"`
+	}{plain(p), len(p.Stickers)})
+}
+
+// uncoveredImages counts pictures that would be shown to players without any sticker.
+func (q *Quiz) uncoveredImages() int {
+	n := 0
+	for _, p := range q.Images {
+		if len(p.Stickers) == 0 {
+			n++
+		}
+	}
+	return n
 }
 
 type Sticker struct {

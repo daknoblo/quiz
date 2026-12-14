@@ -47,3 +47,34 @@ func TestMedalsAreLocalSVGsForPlacesOneToThree(t *testing.T) {
 		}
 	}
 }
+
+func TestShareDialogOffersTileAndStaysCSPStrict(t *testing.T) {
+	f := newFixture(t)
+	guest := testClient(t)
+	page := string(f.request(guest, "GET", "/admin/quizzes/"+f.quiz.ID, nil, nil, 200))
+	for _, want := range []string{`id="tile-preview"`, `id="copy-tile"`, `id="copy-image"`, `id="copy-share"`, `id="filter-uncovered"`, `id="coverage-summary"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("admin page lacks %s", want)
+		}
+	}
+	if !strings.Contains(page, "/assets/tile.js") || strings.Index(page, "/assets/tile.js") > strings.Index(page, "/assets/app.js") {
+		t.Error("tile.js must be loaded before app.js")
+	}
+	if strings.Contains(page, "style=") || strings.Contains(page, "<script>") {
+		t.Fatal("page uses inline style or script (CSP)")
+	}
+	resp, err := guest.Get(f.http.URL + "/admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	csp := resp.Header.Get("Content-Security-Policy")
+	if !strings.Contains(csp, "img-src 'self' blob:") || !strings.Contains(csp, "style-src 'self';") || !strings.Contains(csp, "script-src 'self';") ||
+		strings.Contains(csp, "unsafe") || strings.Contains(csp, "data:") {
+		t.Fatalf("CSP was loosened: %s", csp)
+	}
+	script := string(f.request(guest, "GET", "/assets/tile.js", nil, nil, 200))
+	if strings.Contains(script, "http://") || strings.Contains(script, "https://") || strings.Contains(script, "fetch(") {
+		t.Fatal("the tile must not reference external resources")
+	}
+}

@@ -81,7 +81,53 @@
     area.select();
     if (!document.execCommand("copy")) throw new Error("copy failed");
   };
-  let shareData, shareGeneration = 0, copiedTimer;
+  let shareData, shareGeneration = 0, tileState;
+  const copiedTimers = new Map();
+  const releaseTile = () => {
+    if (tileState) URL.revokeObjectURL(tileState.src);
+    tileState = undefined;
+    $("tile-preview").replaceChildren();
+  };
+  const resetCopyButtons = () => {
+    document.querySelectorAll("#qr-dialog [data-copy]").forEach((b) => {
+      clearTimeout(copiedTimers.get(b));
+      b.textContent = b.dataset.label;
+      b.disabled = true;
+    });
+  };
+  const flashCopied = (b) => {
+    clearTimeout(copiedTimers.get(b));
+    b.textContent = t("Kopiert ✓", "Copied ✓");
+    copiedTimers.set(b, setTimeout(() => { b.textContent = b.dataset.label; }, 3000));
+    $("qr-status").className = "success";
+    $("qr-status").textContent = t("Kopiert – jetzt im Teams-Chat einfügen (Strg+V).", "Copied – now paste it into your Teams chat (Ctrl+V).");
+  };
+  const copyFailed = (message) => {
+    $("qr-status").className = "error";
+    $("qr-status").textContent = message;
+  };
+  const loadTile = async (id, share) => {
+    const response = await fetch(`/public/quizzes/${id}/qr?v=${Date.now()}`, { credentials: "same-origin", cache: "no-store" });
+    if (!response.ok) throw new Error("qr");
+    const blob = await response.blob();
+    const src = URL.createObjectURL(blob);
+    try {
+      const probe = new Image();
+      probe.src = src;
+      await probe.decode();
+      const dataURI = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
+      const qr = { src, size: window.QuizTile.qrSize(probe.naturalWidth) };
+      return { src, dataURI, qr, node: window.QuizTile.build(share, qr) };
+    } catch (err) {
+      URL.revokeObjectURL(src);
+      throw err;
+    }
+  };
   document.addEventListener("click", async (event) => {
     const trigger = event.target.closest("[data-qr]");
     if (!trigger) return;
@@ -90,14 +136,10 @@
     catch (err) { error(err); return; }
     const generation = ++shareGeneration;
     shareData = undefined;
-    clearTimeout(copiedTimer);
+    releaseTile();
+    resetCopyButtons();
     $("qr-large").src = `/public/quizzes/${id}/qr?v=${Date.now()}`;
-    ["share-quiz-title", "share-id", "share-pin", "share-link"].forEach((key) => { $(key).textContent = ""; });
-    $("share-pin-row").hidden = true;
-    $("share-link").removeAttribute("href");
     $("share-text").value = "";
-    $("copy-share").textContent = t("Kopieren", "Copy");
-    $("copy-share").disabled = true;
     $("qr-status").className = "muted";
     $("qr-status").textContent = t("Wird geladen …", "Loading …");
     $("qr-dialog").showModal();
@@ -105,15 +147,21 @@
       const share = await request(shareURL(id));
       if (generation !== shareGeneration) return;
       shareData = share;
-      $("share-quiz-title").textContent = share.title;
-      $("share-id").textContent = share.short_id;
-      $("share-pin").textContent = share.pin || "";
-      $("share-pin-row").hidden = !share.pin;
-      $("share-link").href = share.url;
-      $("share-link").textContent = share.url;
       $("share-text").value = share.text;
       $("copy-share").disabled = false;
-      $("qr-status").textContent = "";
+      try {
+        const loaded = await loadTile(id, share);
+        if (generation !== shareGeneration) { URL.revokeObjectURL(loaded.src); return; }
+        tileState = loaded;
+        $("tile-preview").replaceChildren(loaded.node);
+        $("copy-tile").disabled = false;
+        $("copy-image").disabled = false;
+        $("qr-status").textContent = "";
+      } catch {
+        if (generation !== shareGeneration) return;
+        $("qr-status").className = "error";
+        $("qr-status").textContent = t("Kachel nicht verfügbar – der Text lässt sich weiterhin kopieren.", "Tile unavailable – the text can still be copied.");
+      }
     } catch (err) {
       if (generation !== shareGeneration) return;
       $("qr-status").className = "error";
@@ -121,23 +169,40 @@
     }
   });
   $("close-qr").addEventListener("click", () => $("qr-dialog").close());
-  $("qr-dialog").addEventListener("close", () => { shareGeneration++; clearTimeout(copiedTimer); });
+  $("qr-dialog").addEventListener("close", () => { shareGeneration++; releaseTile(); resetCopyButtons(); });
+  document.querySelectorAll("#qr-dialog [data-copy]").forEach((b) => { b.dataset.label = b.textContent; });
+  const canCopyImage = Boolean(navigator.clipboard?.write && window.ClipboardItem);
+  $("copy-image").hidden = !canCopyImage;
+  // Main path: rich tile (HTML with embedded QR) plus the plain text of the former copy button.
+  $("copy-tile").addEventListener("click", async () => {
+    if (!shareData || !tileState) return;
+    try {
+      await copyText(shareData.text, window.QuizTile.html(tileState.node, tileState.qr, tileState.dataURI));
+      flashCopied($("copy-tile"));
+    } catch { textSelected(); }
+  });
+  $("copy-image").addEventListener("click", async () => {
+    if (!shareData || !tileState) return;
+    try {
+      const picture = window.QuizTile.png(shareData, tileState.qr);
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": picture })]);
+      flashCopied($("copy-image"));
+    } catch {
+      copyFailed(t("Das Bild konnte nicht kopiert werden. „Kachel kopieren“ oder „Nur Text kopieren“ verwenden.", "The picture could not be copied. Use “Copy tile” or “Copy text only”."));
+    }
+  });
+  // Fallback: the former text copy (plain text plus a clickable link).
+  const textSelected = () => {
+    $("share-text").focus();
+    $("share-text").select();
+    copyFailed(t("Automatisches Kopieren nicht möglich. Der Text ist markiert: mit Strg+C kopieren.", "Automatic copying is not available. The text is selected: copy it with Ctrl+C."));
+  };
   $("copy-share").addEventListener("click", async () => {
     if (!shareData) return;
-    const data = shareData;
     try {
-      await copyText(data.text, data.html);
-      $("copy-share").textContent = t("Kopiert ✓", "Copied ✓");
-      $("qr-status").className = "success";
-      $("qr-status").textContent = t("Kopiert – jetzt im Chat einfügen.", "Copied – now paste it into your chat.");
-      clearTimeout(copiedTimer);
-      copiedTimer = setTimeout(() => { $("copy-share").textContent = t("Kopieren", "Copy"); }, 3000);
-    } catch {
-      $("share-text").focus();
-      $("share-text").select();
-      $("qr-status").className = "error";
-      $("qr-status").textContent = t("Automatisches Kopieren nicht möglich. Der Text ist markiert: mit Strg+C kopieren.", "Automatic copying is not available. The text is selected: copy it with Ctrl+C.");
-    }
+      await copyText(shareData.text, shareData.html);
+      flashCopied($("copy-share"));
+    } catch { textSelected(); }
   });
   window.QuizUI = { t, $, node, error, clearError, run, request, button, link, quizCard };
   document.querySelectorAll("[data-language]").forEach((b) => {
@@ -518,6 +583,10 @@
   document.querySelectorAll("[data-control]").forEach((b) => b.addEventListener("click", run(async () => {
     if (b.dataset.control === "restart" && !confirm(t("Aktuelle Runde neu starten? Alle Tipps und Punkte dieser Runde werden gelöscht.", "Restart this round? Its guesses and points will be deleted."))) return;
     if (b.dataset.control === "reset" && !confirm(t("Gesamtes Quiz zurücksetzen? Alle Antworten und Punkte werden gelöscht. Teilnehmer bleiben in der Lobby.", "Reset the entire quiz? All answers and points will be deleted. Participants remain in the lobby."))) return;
+    const bare = state?.uncovered_images || 0;
+    if (b.dataset.control === "start" && bare > 0 && !confirm(bare === 1
+      ? t("1 Bild ohne Abdeckung – trotzdem starten?", "1 picture without coverage – start anyway?")
+      : t(`${bare} Bilder ohne Abdeckung – trotzdem starten?`, `${bare} pictures without coverage – start anyway?`))) return;
     if (b.dataset.control === "stop" && !confirm(t("Quiz endgültig beenden?", "Finish the quiz permanently?"))) return;
     b.disabled = true;
     try {
