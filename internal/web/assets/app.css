@@ -168,6 +168,7 @@ footer { color: var(--cp-text-muted); padding: 24px 32px; text-align: center; fo
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 16px 0; }
 .choice { display: flex; align-items: center; gap: 8px; background: var(--cp-surface); border-color: var(--cp-border-strong); color: var(--cp-text); text-align: left; }
 .choice:hover, .choice[aria-pressed="true"] { background: var(--cp-accent-soft); border-color: var(--cp-accent); color: var(--cp-accent); }
+.choice span:last-child { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 .choice[aria-pressed="true"] { outline: 2px solid var(--cp-accent); font-weight: 750; }
 .choice-check { display: grid; place-items: center; min-width: 24px; height: 24px; border-radius: 50%; background: var(--cp-accent); color: var(--cp-accent-fg); }
 .selected-answer { padding: 12px 16px; margin-top: 16px; border: 1px solid var(--cp-border); border-radius: .625rem; color: var(--cp-text-muted); background: var(--cp-surface); }

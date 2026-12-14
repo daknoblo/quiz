@@ -1,11 +1,17 @@
 package quiz
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
+	"os"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/daknoblo/quiz/internal/web"
 )
@@ -80,12 +86,65 @@ func (s *Server) security(next http.Handler) http.Handler {
 	})
 }
 
+type lockKey struct{}
+
+// lease lets a handler give up the global lock before it streams a response.
+type lease struct {
+	once sync.Once
+	mu   *sync.Mutex
+}
+
+func (l *lease) release() { l.once.Do(l.mu.Unlock) }
+
+// unlock releases the global lock early; the handler must not touch shared state afterwards.
+func (s *Server) unlock(r *http.Request) {
+	if l, ok := r.Context().Value(lockKey{}).(*lease); ok {
+		l.release()
+	}
+}
+
+// locked serializes access to the in-memory state. The request body is read
+// before the lock is taken so a slow client cannot stall everyone else.
 func (s *Server) locked(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		limit := int64(64 << 10)
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/images") {
+			limit = MaxUpload + 1<<20
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+		if err != nil {
+			s.fail(w, problem(413, "Anfrage zu groß oder unvollständig / request too large or incomplete"))
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
 		s.mu.Lock()
-		defer s.mu.Unlock()
-		next.ServeHTTP(w, r)
+		l := &lease{mu: &s.mu}
+		defer l.release()
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), lockKey{}, l)))
 	})
+}
+
+// streamImage opens the file while the lock is held, then releases the lock
+// and sends the file, so a slow reader never blocks other requests.
+func (s *Server) streamImage(w http.ResponseWriter, r *http.Request, path string) error {
+	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return problem(404, "Bild nicht gefunden / image not found")
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	s.unlock(r)
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Content-Disposition", `inline; filename="image.png"`)
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(2 * time.Minute))
+	http.ServeContent(w, r, "image.png", info.ModTime(), f)
+	return nil
 }
 
 func (s *Server) notify(qid string) {

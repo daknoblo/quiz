@@ -56,7 +56,9 @@ sein. Named Volumes funktionieren ebenfalls mit automatischer Vorbereitung.
 Bei Fehlern zu unsicheren Einträgen nicht einfach Daten löschen.
 Die distroless-Anwendung enthält keine Shell oder setuid-Binaries und schreibt
 ausschließlich unter **`/appdata`**. Multipart-Uploads bleiben innerhalb des
-13-MiB-Request-Limits im Speicher;
+13-MiB-Request-Limits im Speicher. Das Compose-Beispiel begrenzt den Container
+auf 1 GiB (`mem_limit: 1g`); ein 30-Megapixel-Bild mit 16 Bit je Kanal braucht
+beim Dekodieren bis zu rund 0,7 GiB;
 SQLite hält temporäre Tabellen und Sortierdaten durch `temp_store=MEMORY` im RAM.
 `TMPDIR` und `SQLITE_TMPDIR` zeigen ebenfalls auf `/appdata`; ein `/tmp`-Mount
 ist nicht erforderlich. Optionales `read_only: true` funktioniert mit dem

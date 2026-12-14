@@ -498,10 +498,7 @@ func (s *Server) adminImage(w http.ResponseWriter, r *http.Request) error {
 	if strings.HasSuffix(r.URL.Path, "/thumbnail") {
 		name = p.Thumb
 	}
-	w.Header().Set("Content-Type", "image/png")
-	w.Header().Set("Content-Disposition", `inline; filename="image.png"`)
-	http.ServeFile(w, r, filepath.Join(s.imageDir(q.ID), name))
-	return nil
+	return s.streamImage(w, r, filepath.Join(s.imageDir(q.ID), name))
 }
 
 func (s *Server) listStickers(w http.ResponseWriter, r *http.Request) error {

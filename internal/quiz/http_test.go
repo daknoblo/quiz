@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -352,4 +353,74 @@ func TestCookieSecurity(t *testing.T) {
 			t.Fatal("session crossed browser boundary")
 		}
 	}
+}
+
+type stalledWriter struct {
+	header  http.Header
+	entered chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (w *stalledWriter) Header() http.Header { return w.header }
+func (w *stalledWriter) WriteHeader(int)     {}
+func (w *stalledWriter) Write(p []byte) (int, error) {
+	w.once.Do(func() { close(w.entered) })
+	<-w.release
+	return len(p), nil
+}
+
+func (f *fixture) requireResponsive(handler http.Handler) {
+	f.t.Helper()
+	done := make(chan int, 1)
+	go func() {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest("GET", "/public/quizzes", nil))
+		done <- rec.Code
+	}()
+	select {
+	case code := <-done:
+		if code != 200 {
+			f.t.Fatalf("status %d", code)
+		}
+	case <-time.After(2 * time.Second):
+		f.t.Fatal("a stalled client blocks all other requests")
+	}
+}
+
+func TestStalledRequestBodyDoesNotBlockOtherRequests(t *testing.T) {
+	f := newFixture(t)
+	f.api("PUT", "/quizzes/"+f.quiz.ID, map[string]bool{"open": true}, 200, &f.quiz)
+	handler := f.app.Handler()
+	body, stall := io.Pipe()
+	defer func() { _ = stall.Close() }()
+	go func() {
+		req := httptest.NewRequest("POST", "/public/quizzes/"+f.quiz.ID+"/join", body)
+		handler.ServeHTTP(httptest.NewRecorder(), req)
+	}()
+	time.Sleep(100 * time.Millisecond)
+	f.requireResponsive(handler)
+}
+
+func TestStalledImageReaderDoesNotBlockOtherRequests(t *testing.T) {
+	f := newFixture(t)
+	f.upload(f.quiz.Persons[0], "")
+	player := f.openAndJoin("Anna")
+	f.control("start")
+	media := f.state(player).ImageURL
+	base, _ := url.Parse(f.http.URL)
+	req := httptest.NewRequest("GET", media, nil)
+	for _, c := range player.Jar.Cookies(base) {
+		req.AddCookie(c)
+	}
+	w := &stalledWriter{header: http.Header{}, entered: make(chan struct{}), release: make(chan struct{})}
+	defer close(w.release)
+	handler := f.app.Handler()
+	go handler.ServeHTTP(w, req)
+	select {
+	case <-w.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("image was not sent")
+	}
+	f.requireResponsive(handler)
 }

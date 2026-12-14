@@ -2,7 +2,6 @@ package quiz
 
 import (
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -154,17 +153,5 @@ func (s *Server) revealedOriginal(w http.ResponseWriter, r *http.Request) error 
 	if p == nil {
 		return problem(404, "Bild nicht gefunden / image not found")
 	}
-	f, err := os.Open(filepath.Join(s.imageDir(q.ID), p.Original))
-	if err != nil {
-		return err
-	}
-	defer func() { _ = f.Close() }()
-	info, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "image/png")
-	w.Header().Set("Content-Disposition", `inline; filename="image.png"`)
-	http.ServeContent(w, r, "image.png", info.ModTime(), f)
-	return nil
+	return s.streamImage(w, r, filepath.Join(s.imageDir(q.ID), p.Original))
 }

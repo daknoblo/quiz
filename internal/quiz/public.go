@@ -359,10 +359,7 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request) error {
 	if p == nil {
 		return problem(404, "Bild nicht gefunden / image not found")
 	}
-	w.Header().Set("Content-Type", "image/png")
-	w.Header().Set("Content-Disposition", `inline; filename="image.png"`)
-	http.ServeFile(w, r, filepath.Join(s.imageDir(q.ID), p.Rendered))
-	return nil
+	return s.streamImage(w, r, filepath.Join(s.imageDir(q.ID), p.Rendered))
 }
 
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {

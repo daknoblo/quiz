@@ -68,7 +68,8 @@ func run(log *slog.Logger) (result error) {
 		Addr: c.Addr, Handler: quiz.NewServer(c, store, log).Handler(),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second,
 		IdleTimeout: 75 * time.Second, MaxHeaderBytes: 16 << 10,
-		// SSE writes have individual deadlines; a global WriteTimeout would cut streams.
+		// SSE and image streams set their own write deadlines, which replace this one.
+		WriteTimeout: 60 * time.Second,
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

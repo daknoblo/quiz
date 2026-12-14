@@ -17,7 +17,8 @@ QUIZ_ADMIN_PASSWORD="$admin" QUIZ_API_TOKEN="$token" QUIZ_BASE_URL=https://quiz.
   docker compose --env-file /dev/null -f docker-compose.example.yml config --format json \
   | jq -e --arg admin "$admin" --arg token "$token" '
       (.services | keys) == ["quiz"] and
-      (.services.quiz | with_entries(select(.value != null)) | keys) == ["container_name","environment","image","networks","ports","restart","volumes"] and
+      (.services.quiz | with_entries(select(.value != null)) | keys) == ["container_name","environment","image","mem_limit","networks","ports","restart","volumes"] and
+      (.services.quiz.mem_limit | tostring) == "1073741824" and
       .services.quiz.image == "ghcr.io/daknoblo/quiz:dev" and
       .services.quiz.container_name == "quiz" and .services.quiz.restart == "unless-stopped" and
       .services.quiz.environment == {QUIZ_ADMIN_PASSWORD:$admin, QUIZ_API_TOKEN:$token, QUIZ_BASE_URL:"https://quiz.example.test"} and
