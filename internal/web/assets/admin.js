@@ -125,6 +125,41 @@
       card.querySelector("[data-drag-handle]").draggable = !locked;
     });
   };
+  const stickerCount = (image) => image.sticker_count ?? image.stickers.length;
+  const svgIcon = (shapes) => {
+    const ns = "http://www.w3.org/2000/svg";
+    const icon = document.createElementNS(ns, "svg");
+    Object.entries({ viewBox: "0 0 24 24", width: 16, height: 16, fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false" })
+      .forEach(([k, v]) => icon.setAttribute(k, v));
+    shapes.forEach(([tag, attrs]) => {
+      const shape = document.createElementNS(ns, tag);
+      Object.entries(attrs).forEach(([k, v]) => shape.setAttribute(k, v));
+      icon.append(shape);
+    });
+    return icon;
+  };
+  const smileIcon = () => svgIcon([["circle", { cx: 12, cy: 12, r: 10 }], ["path", { d: "M8 14s1.5 2 4 2 4-2 4-2" }], ["path", { d: "M9 9h.01M15 9h.01" }]]);
+  const warnIcon = () => svgIcon([["path", { d: "M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" }], ["path", { d: "M12 9v4M12 17h.01" }]]);
+  const coverageBadge = (image) => {
+    const count = stickerCount(image);
+    const badge = node("span", undefined, count ? "coverage-badge covered" : "coverage-badge bare");
+    badge.append(count ? smileIcon() : warnIcon(), node("span", count
+      ? (count === 1 ? t("1 Sticker", "1 sticker") : t(`${count} Sticker`, `${count} stickers`))
+      : t("Keine Abdeckung", "No coverage")));
+    return badge;
+  };
+  const renderCoverage = () => {
+    const bare = quiz.images.filter((image) => stickerCount(image) === 0).length;
+    const only = $("filter-uncovered").checked;
+    const summary = $("coverage-summary");
+    summary.className = "coverage-summary " + (bare ? "bare" : "covered");
+    summary.replaceChildren(...(quiz.images.length ? [bare ? warnIcon() : smileIcon(), node("span", bare
+      ? t(`${bare} von ${quiz.images.length} ${quiz.images.length === 1 ? "Bild" : "Bildern"} ohne Abdeckung`, `${bare} of ${quiz.images.length} ${quiz.images.length === 1 ? "picture" : "pictures"} without coverage`)
+      : t(`Alle ${quiz.images.length} ${quiz.images.length === 1 ? "Bild ist" : "Bilder sind"} abgedeckt`, `All ${quiz.images.length} ${quiz.images.length === 1 ? "picture is" : "pictures are"} covered`))]
+      : [node("span", t("Noch keine Bilder hochgeladen", "No pictures uploaded yet"))]));
+    $("filter-uncovered").disabled = quiz.images.length === 0;
+    document.querySelectorAll("#image-list .photo-card").forEach((card) => { card.hidden = only && card.dataset.coverage !== "bare"; });
+  };
   const render = () => {
     const locked = quiz.phase !== "lobby";
     $("edit-title").value = quiz.title;
@@ -155,10 +190,13 @@
       });
       fields.append(node("h3", `${index + 1}. ${t("Eintrag", "Entry")}`), name);
       if (image) {
+        card.dataset.coverage = stickerCount(image) ? "covered" : "bare";
         const thumb = node("img");
         thumb.src = base + `/images/${image.id}/thumbnail`;
-        thumb.alt = t("Admin-Vorschau (Original)", "Admin preview (original)");
+        thumb.alt = t("Admin-Vorschau (mit Stickern)", "Admin preview (with stickers)");
         thumb.loading = "lazy";
+        const preview = node("div", undefined, "thumb-wrap");
+        preview.append(thumb, coverageBadge(image));
         const text = node("textarea");
         text.value = image.text;
         text.maxLength = 2000;
@@ -170,7 +208,7 @@
         name.addEventListener("input", () => { warning.hidden = !nameWarning(text.value, { name: name.value }); });
         warn();
         bindSave(text, "image:" + image.id, async () => { quiz = await api(base + `/images/${image.id}`, "PUT", { person_id: person.id, text: text.value }); });
-        fields.append(thumb, node("label", t("Begleittext (automatisch gespeichert)", "Caption (saved automatically)")), text, warning);
+        fields.append(preview, node("label", t("Begleittext (automatisch gespeichert)", "Caption (saved automatically)")), text, warning);
       } else {
         fields.append(node("div", t("Noch kein Bild – unten hochladen", "No picture yet – upload below"), "empty-picture"));
       }
@@ -245,7 +283,9 @@
     }));
     renderParticipants();
     renderAvailability();
+    renderCoverage();
   };
+  $("filter-uncovered")?.addEventListener("change", () => { if (quiz) renderCoverage(); });
   $("login-form").addEventListener("submit", run(async () => {
     const result = await request("/admin/login", { method: "POST", headers: { "X-CSRF-Token": csrf }, body: JSON.stringify({ password: $("password").value }) });
     $("password").value = "";

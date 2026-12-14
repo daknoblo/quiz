@@ -58,6 +58,8 @@ type PublicState struct {
 	OriginalURL       string       `json:"original_url,omitempty"`
 	Finale            *FinaleState `json:"finale,omitempty"`
 	FinalePending     bool         `json:"finale_pending"`
+	// UncoveredImages is set for the moderator in the lobby only: pictures without stickers.
+	UncoveredImages int `json:"uncovered_images,omitempty"`
 }
 
 func playerCookie(qid string) string { return "quiz_player_" + qid }

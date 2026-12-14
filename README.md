@@ -102,10 +102,29 @@ kennt, sieht weder Titel noch Teilnehmerzahlen noch sonst etwas über ein Quiz.
    **„Teilen …“**) und **Moderation** in einem eigenen Fenster öffnen. Für die
    Bildschirmfreigabe ausschließlich die Moderation verwenden, nie die Verwaltung
    mit Lösungen/Originalen. Eine gesonderte Präsentationsansicht gibt es nicht mehr.
-   Der Teilen-Dialog zeigt den QR-Code, **Quiz-ID** und **PIN** groß und gut
-   lesbar sowie den Direktlink. Ein einziger Button **„Kopieren“** legt einen
-   fertigen Text für Teams in die Zwischenablage (als Plain Text, zusätzlich als
-   HTML mit anklickbarem Link) und bestätigt mit „Kopiert ✓“:
+   Der Teilen-Dialog zeigt links den QR-Code zum Scannen vom Bildschirm und rechts
+   die **Teams-Kachel**: eine kompakte Karte im Stil der App (Akzentfarbe) mit
+   Quiz-Titel, anklickbarem Direktlink, QR-Code sowie **Quiz-ID** und **PIN** in
+   großer Schrift. Die Vorschau ist dieselbe Karte, die kopiert wird.
+   - **„Kachel kopieren“** (Hauptbutton) legt `text/html` (einfache Tabelle mit
+     Inline-Styles, QR-Code als eingebettete `data:`-PNG-URI, Link als `<a href>`)
+     und `text/plain` in die Zwischenablage; im Teams-Chat mit Strg+V einfügen.
+   - **„Als Bild kopieren“** legt die Karte als `image/png` (Canvas) ab, für Chats,
+     die kein Rich-Text-HTML übernehmen. Der Link ist dann Teil des Bildes, nicht
+     klickbar. Der Button fehlt, wenn der Browser kein Bild-Kopieren erlaubt.
+   - **„Nur Text kopieren“** ist der bisherige Weg (Plain Text plus HTML mit Link).
+   Jeder Button bestätigt mit „Kopiert ✓“. Die Kachel enthält keine externen
+   Ressourcen und funktioniert ohne Login oder Netz; die PIN steht nur in der
+   Admin-Kachel und nie in einer URL. Die CSP bleibt unverändert (Stile werden per
+   CSSOM gesetzt, die Vorschau zeigt den QR-Code per `blob:`).
+   Bewusst **nicht** in einem einzigen Clipboard-Eintrag kombiniert: Liegen HTML und
+   PNG gleichzeitig vor, wählt der Zieleditor selbst, und Teams bevorzugt in manchen
+   Clients das Bild, womit der Link nicht mehr klickbar wäre. Ob Teams (Web/Desktop)
+   `data:`-Bilder im eingefügten HTML übernimmt, ist von Microsoft nicht dokumentiert
+   und je nach Client verschieden; dann bleiben Titel, Link, ID und PIN als Text
+   erhalten, und „Als Bild kopieren“ liefert die komplette Karte. Getestet wurde das
+   Einfügen in Microsoft Edge (Chromium) in einem `contenteditable`-Editor.
+   Der Text von „Nur Text kopieren“:
 
    ```text
    Quiz: Teamrunde
@@ -337,10 +356,10 @@ Unberechtigte Zugriffe auf Originale und Admin-Vorschaubilder liefern bewusst
 |---|---|
 | Quiz | `GET/POST /quizzes`, `GET/PUT/DELETE /quizzes/{quiz}` |
 | Personen | `GET/POST …/persons`, `POST …/persons/bulk`, `GET/PUT/DELETE …/persons/{person}` |
-| Bilder | `GET/POST …/images` (Upload multipart), `GET/PUT/DELETE …/images/{image}`, `PUT …/images/order` |
+| Bilder | `GET/POST …/images` (Upload multipart), `GET/PUT/DELETE …/images/{image}`, `PUT …/images/order`; jedes Bild enthält `stickers` und die Anzahl `sticker_count` |
 | Gemeinsame Reihenfolge | `PUT …/content/order` (Bild-IDs und Personen ohne Bild), `POST …/content/shuffle` |
 | Teilen | `GET …/share` (Direktlink, Quiz-ID, PIN und fertiger Teilen-Text als `text`/`html`), `GET …/qr` (PNG des Direktlinks ohne PIN) |
-| Geschützte Admin-Bilder | `GET …/images/{image}/original`, `GET …/images/{image}/thumbnail` |
+| Geschützte Admin-Bilder | `GET …/images/{image}/original` (ohne Sticker), `GET …/images/{image}/thumbnail` (Vorschau **mit** Stickern) |
 | Sticker | `GET/POST/PUT …/images/{image}/stickers`, `GET/PUT/DELETE …/stickers/{sticker}` |
 | Moderation | `POST …/control/{start\|next\|reveal\|skip\|stop\|restart\|reset\|reveal-result}` |
 | Ergebnisse/Teilnahme | `GET …/results`, `GET …/results/{participant}`, `GET …/participants`, `DELETE …/participants/{participant}` |
@@ -353,6 +372,14 @@ Neue Quiz erhalten ohne PIN-Angabe eine zufällige PIN. Löschen eines Quiz erfo
 `?confirm=<quiz-id>`.
 Stickerkoordinaten `x/y` sind relative Mittelpunkte (0–1), `size` ist der Durchmesser
 relativ zur kürzeren Bildkante (0,03–1); maximal 32 Sticker.
+
+In der Verwaltung zeigt jedes Bild ein Badge mit Icon („3 Sticker“ bzw. „Keine
+Abdeckung“, Warnfarbe) und eine Vorschau mit eingerechneten Stickern. Über der Liste
+steht „2 von 7 Bildern ohne Abdeckung“, ein Filter zeigt nur Bilder ohne Abdeckung.
+Startet der Moderator ein Quiz mit unabgedeckten Bildern, fragt die Moderation
+„N Bilder ohne Abdeckung – trotzdem starten?“. Dafür liefert der Moderations-Status
+in der Lobby `uncovered_images`; die API `control/start` selbst bleibt unverändert und
+startet weiterhin ohne Rückfrage.
 Die Palette enthält **20 Varianten**: Lächeln, Sonnenbrille, neutral, Lachen,
 Zwinkern, Herzaugen, überrascht, traurig, wütend, schlafend, Zunge, Party,
 Mundschutz, Roboter, anonym, Fragezeichen, schwarzer Kreis, Quadrat, Balken und

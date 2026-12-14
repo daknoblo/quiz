@@ -12,6 +12,7 @@ templ Page(lang, mode, qid string) {
 			<link rel="icon" href="/assets/logo.svg" type="image/svg+xml" sizes="any"/>
 			<script src="/assets/theme.js"></script>
 			<link rel="stylesheet" href="/assets/app.css"/>
+			<script src="/assets/tile.js" defer></script>
 			<script src="/assets/app.js" defer></script>
 			if mode == "admin" {
 				<script src="/assets/admin.js" defer></script>
@@ -67,16 +68,17 @@ templ Page(lang, mode, qid string) {
 			<dialog id="qr-dialog" class="qr-dialog" aria-labelledby="share-title">
 				<div class="row spread"><h2 id="share-title">{ tr(lang, "Quiz teilen", "Share quiz") }</h2><button id="close-qr" class="secondary">{ tr(lang, "Schließen", "Close") }</button></div>
 				<div class="share-layout">
-					<div class="qr-enlarged"><img id="qr-large" width="320" height="320" alt={ tr(lang, "Vergrößerter QR-Code zum Direktlink", "Enlarged QR code for the direct link") }/></div>
+					<figure class="qr-enlarged"><img id="qr-large" width="320" height="320" alt={ tr(lang, "Vergrößerter QR-Code zum Direktlink", "Enlarged QR code for the direct link") }/><figcaption>{ tr(lang, "Zum Scannen vom Bildschirm", "For scanning from the screen") }</figcaption></figure>
 					<div class="share-details">
-						<p id="share-quiz-title" class="share-quiz-title"></p>
-						<dl class="credentials">
-							<div><dt>{ tr(lang, "Quiz-ID", "Quiz ID") }</dt><dd id="share-id" class="credential"></dd></div>
-							<div id="share-pin-row" hidden><dt>PIN</dt><dd id="share-pin" class="credential"></dd></div>
-						</dl>
-						<p class="share-link"><a id="share-link" target="_blank" rel="noopener"></a></p>
-						<button id="copy-share">{ tr(lang, "Kopieren", "Copy") }</button>
+						<h3 class="share-preview-title">{ tr(lang, "Teams-Kachel · Vorschau", "Teams tile · preview") }</h3>
+						<div id="tile-preview" class="tile-preview"></div>
+						<div class="row share-actions">
+							<button id="copy-tile" data-copy disabled>{ tr(lang, "Kachel kopieren", "Copy tile") }</button>
+							<button id="copy-image" data-copy class="secondary" disabled>{ tr(lang, "Als Bild kopieren", "Copy as picture") }</button>
+							<button id="copy-share" data-copy class="subtle" disabled>{ tr(lang, "Nur Text kopieren", "Copy text only") }</button>
+						</div>
 						<p id="qr-status" role="status"></p>
+						<p class="muted share-note">{ tr(lang, "Die Kachel enthält den Direktlink und den QR-Code, die PIN nur für Admins, und funktioniert ohne Login. Die PIN steht nie im Link.", "The tile holds the direct link and QR code, the PIN for admins only, and works without login. The PIN is never part of the link.") }</p>
 					</div>
 				</div>
 				<label class="visually-hidden" for="share-text">{ tr(lang, "Text zum Einfügen in den Chat", "Text to paste into the chat") }</label>
@@ -301,6 +303,10 @@ templ Admin(lang, qid string) {
 					<button>{ tr(lang, "Personen hinzufügen", "Add people") }</button>
 				</form>
 				<p id="autosave-status" class="muted" role="status">{ tr(lang, "Namen und Begleittexte werden automatisch gespeichert. Bilder ziehen oder Pfeile verwenden.", "Names and captions are saved automatically. Drag pictures or use the arrows.") }</p>
+				<div class="coverage-bar">
+					<p id="coverage-summary" class="coverage-summary" role="status"></p>
+					<label class="coverage-filter"><input id="filter-uncovered" type="checkbox" disabled/>{ tr(lang, "Nur Bilder ohne Abdeckung zeigen", "Show only pictures without coverage") }</label>
+				</div>
 				<div id="image-list" class="grid"></div>
 			</section>
 			<dialog id="sticker-dialog">

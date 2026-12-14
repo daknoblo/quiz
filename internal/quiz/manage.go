@@ -586,13 +586,13 @@ func (s *Server) changeStickers(w http.ResponseWriter, r *http.Request) error {
 				return problem(400, "Ungültiger Sticker / invalid sticker")
 			}
 		}
-		name, err := s.rerender(m.q.ID, p)
+		rendered, thumb, err := s.rerender(m.q.ID, p)
 		if err != nil {
 			return err
 		}
-		m.created = append(m.created, name)
-		m.obsolete = append(m.obsolete, p.Rendered)
-		p.Rendered = name
+		m.created = append(m.created, rendered, thumb)
+		m.obsolete = append(m.obsolete, p.Rendered, p.Thumb)
+		p.Rendered, p.Thumb = rendered, thumb
 		return nil
 	})
 }
