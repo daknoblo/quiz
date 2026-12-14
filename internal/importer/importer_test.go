@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -72,13 +73,16 @@ images:
   - file: photo.png
     person: Alice Example
 `, true)
-	id, err := Import(context.Background(), dir, server, token)
+	res, err := Import(context.Background(), dir, server, token)
 	if err != nil {
 		t.Fatal(err)
 	}
-	q, err := store.Get(id)
+	q, err := store.Get(res.ID)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`^[2-9A-HJKMNP-TV-Z]{3}-[2-9A-HJKMNP-TV-Z]{3}$`).MatchString(res.ShortID) || res.ShortID != q.ShortID || res.PIN != "0123" {
+		t.Fatalf("result lacks short ID or PIN: %+v", res)
 	}
 	if !q.Open || q.PIN != "0123" || q.BonusSeconds != 30 || len(q.Persons) != 3 || len(q.Images) != 2 || len(q.Images[0].Stickers) != 1 ||
 		q.Images[0].Order != 0 || q.Images[1].Order != 1 {

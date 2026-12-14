@@ -18,10 +18,12 @@ func main() {
 	dir := flag.String("dir", ".", "folder containing quiz.yaml and images")
 	server := flag.String("url", defaultURL, "quiz server origin")
 	flag.Parse()
-	id, err := importer.Import(context.Background(), *dir, *server, os.Getenv("QUIZ_API_TOKEN"))
+	res, err := importer.Import(context.Background(), *dir, *server, os.Getenv("QUIZ_API_TOKEN"))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	fmt.Printf("Quiz angelegt: %s/admin/quizzes/%s\n", strings.TrimRight(*server, "/"), id)
+	origin := strings.TrimRight(*server, "/")
+	fmt.Printf("Quiz angelegt: %s/admin/quizzes/%s\n", origin, res.ID)
+	fmt.Printf("Quiz-ID: %s\nPIN: %s\nLink: %s/q/%s\n", res.ShortID, res.PIN, origin, res.ShortID)
 }

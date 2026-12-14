@@ -18,12 +18,18 @@ func (s *Server) page(mode string) http.HandlerFunc {
 				return
 			}
 		}
+		qid, view := r.PathValue("quiz"), mode
+		if mode == "join" {
+			// The page is identical for every ID; it only prefills the form, so it reveals nothing.
+			qid, _ = normalizeShortID(r.PathValue("id"))
+			view = "home"
+		}
 		lang := cookieValue(r, "quiz_language")
 		if lang != "en" {
 			lang = "de"
 		}
 		var buf bytes.Buffer
-		if err := web.Page(lang, mode, r.PathValue("quiz")).Render(r.Context(), &buf); err != nil {
+		if err := web.Page(lang, view, qid).Render(r.Context(), &buf); err != nil {
 			s.fail(w, err)
 			return
 		}

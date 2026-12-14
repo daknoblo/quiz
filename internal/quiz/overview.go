@@ -1,6 +1,7 @@
 package quiz
 
 import (
+	"html"
 	"net/http"
 	"net/url"
 	"time"
@@ -10,6 +11,7 @@ import (
 
 type QuizOverview struct {
 	ID           string `json:"id"`
+	ShortID      string `json:"short_id"`
 	Title        string `json:"title"`
 	Phase        string `json:"phase"`
 	Open         bool   `json:"open"`
@@ -20,33 +22,28 @@ type QuizOverview struct {
 	Joined       bool   `json:"joined"`
 	PlayerName   string `json:"player_name,omitempty"`
 	BonusSeconds int    `json:"bonus_seconds"`
-	PINRequired  bool   `json:"pin_required"`
-	JoinURL      string `json:"join_url,omitempty"`
-	CanSharePIN  bool   `json:"can_share_pin"`
+	JoinURL      string `json:"join_url"`
 }
 
 func (s *Server) overview(q *Quiz, r *http.Request) QuizOverview {
-	v := QuizOverview{ID: q.ID, Title: q.Title, Phase: q.Phase, Open: q.Open,
+	v := QuizOverview{ID: q.ID, ShortID: q.ShortID, Title: q.Title, Phase: q.Phase, Open: q.Open,
 		ImageCount: len(q.Images), PersonCount: len(q.Persons),
-		PlayerCount: len(q.Participants), MaxPlayers: MaxPlayers}
-	v.BonusSeconds, v.PINRequired = q.BonusSeconds, true
+		PlayerCount: len(q.Participants), MaxPlayers: MaxPlayers,
+		BonusSeconds: q.BonusSeconds, JoinURL: s.joinURL(r, q)}
 	if p := q.player(r); p != nil {
 		v.Joined, v.PlayerName = true, p.Name
-	}
-	v.CanSharePIN = s.adminAccess(r) || q.player(r) != nil
-	if v.CanSharePIN {
-		v.JoinURL = s.joinURL(r, q, true)
 	}
 	return v
 }
 
+// visibleQuiz admits only admins and participants of the quiz. Everyone else
+// gets the same 404 as for an unknown quiz, so nothing about a quiz is public.
 func (s *Server) visibleQuiz(r *http.Request) (*Quiz, error) {
 	q, err := s.snapshot(r.PathValue("quiz"))
 	if err != nil {
 		return nil, err
 	}
-	admin := s.adminAccess(r)
-	if !q.Open && q.player(r) == nil && !admin {
+	if q.player(r) == nil && !s.adminAccess(r) {
 		return nil, problem(404, "Quiz nicht gefunden / quiz not found")
 	}
 	return q, nil
@@ -66,14 +63,8 @@ func (s *Server) quizQR(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	withPIN := r.URL.Query().Get("include_pin") == "1"
-	if withPIN {
-		if !s.adminAccess(r) && q.player(r) == nil {
-			return problem(403, "PIN-QR erst nach Beitritt / PIN QR requires quiz participation")
-		}
-	}
-	// Whole-sized modules stay sharp as invitation URLs increase QR density.
-	data, err := qrcode.Encode(s.joinURL(r, q, withPIN), qrcode.Medium, -8)
+	// Whole-sized modules keep the code sharp when it is enlarged.
+	data, err := qrcode.Encode(s.joinURL(r, q), qrcode.Medium, -8)
 	if err != nil {
 		return err
 	}
@@ -85,7 +76,8 @@ func (s *Server) quizQR(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (s *Server) joinURL(r *http.Request, q *Quiz, withPIN bool) string {
+// joinURL is the direct link. It carries the short ID only, never the PIN.
+func (s *Server) joinURL(r *http.Request, q *Quiz) string {
 	origin := s.config.BaseURL
 	if origin == "" {
 		scheme := "http"
@@ -94,22 +86,47 @@ func (s *Server) joinURL(r *http.Request, q *Quiz, withPIN bool) string {
 		}
 		origin = (&url.URL{Scheme: scheme, Host: r.Host}).String()
 	}
-	link := origin + "/play/" + q.ID
-	if withPIN {
-		link += "#invite=" + s.invitation(q)
-	}
-	return link
+	return origin + "/q/" + q.ShortID
 }
 
-func (s *Server) shareQuiz(w http.ResponseWriter, r *http.Request) error {
+// ShareInfo is what the share dialog shows and copies. PIN is set for admins only.
+type ShareInfo struct {
+	Title   string `json:"title"`
+	ShortID string `json:"short_id"`
+	URL     string `json:"url"`
+	PIN     string `json:"pin,omitempty"`
+	Text    string `json:"text"`
+	HTML    string `json:"html"`
+}
+
+func shareInfo(title, shortID, link, pin string) ShareInfo {
+	text := "Quiz: " + title + "\nLink: " + link + "\nQuiz-ID: " + shortID
+	markup := "<p>Quiz: <strong>" + html.EscapeString(title) + "</strong><br>Link: <a href=\"" + html.EscapeString(link) + "\">" +
+		html.EscapeString(link) + "</a><br>Quiz-ID: <strong>" + shortID + "</strong>"
+	if pin != "" {
+		text += "\nPIN: " + pin
+		markup += "<br>PIN: <strong>" + html.EscapeString(pin) + "</strong>"
+	}
+	return ShareInfo{Title: title, ShortID: shortID, URL: link, PIN: pin, Text: text, HTML: markup + "</p>"}
+}
+
+// adminShare includes the PIN; it is only routed under the authenticated management API.
+func (s *Server) adminShare(w http.ResponseWriter, r *http.Request) error {
 	q, err := s.snapshot(r.PathValue("quiz"))
 	if err != nil {
 		return err
 	}
-	if !s.adminAccess(r) && q.player(r) == nil {
-		return problem(403, "Einladungslink erst nach Beitritt / invitation requires quiz participation")
+	s.json(w, 200, shareInfo(q.Title, q.ShortID, s.joinURL(r, q), q.PIN))
+	return nil
+}
+
+// publicShare serves participants and the moderator view; it never contains the PIN.
+func (s *Server) publicShare(w http.ResponseWriter, r *http.Request) error {
+	q, err := s.visibleQuiz(r)
+	if err != nil {
+		return err
 	}
-	s.json(w, 200, map[string]string{"url": s.joinURL(r, q, true)})
+	s.json(w, 200, shareInfo(q.Title, q.ShortID, s.joinURL(r, q), ""))
 	return nil
 }
 

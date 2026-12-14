@@ -42,6 +42,8 @@ type Manifest struct {
 
 type remoteQuiz struct {
 	ID      string `json:"id"`
+	ShortID string `json:"short_id"`
+	PIN     string `json:"pin"`
 	Persons []struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
@@ -161,23 +163,27 @@ func imageNames(images []Picture) []string {
 	return names
 }
 
-func Import(ctx context.Context, dir, baseURL, token string) (id string, err error) {
+// Result identifies the created quiz: the internal ID for the API and the short ID and PIN participants need.
+type Result struct{ ID, ShortID, PIN string }
+
+func Import(ctx context.Context, dir, baseURL, token string) (res Result, err error) {
+	var id string
 	u, parseErr := url.Parse(baseURL)
 	if parseErr != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil ||
 		(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
-		return "", errors.New("server URL must be an http(s) origin")
+		return Result{}, errors.New("server URL must be an http(s) origin")
 	}
 	if len(token) < 32 {
-		return "", errors.New("QUIZ_API_TOKEN must contain at least 32 bytes")
+		return Result{}, errors.New("QUIZ_API_TOKEN must contain at least 32 bytes")
 	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return "", err
+		return Result{}, err
 	}
 	defer func() { _ = root.Close() }()
 	m, err := readManifest(root)
 	if err != nil {
-		return "", err
+		return Result{}, err
 	}
 	c := client{base: strings.TrimRight(baseURL, "/"), token: token, http: &http.Client{Timeout: 60 * time.Second,
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return errors.New("API redirects are not allowed") }}}
@@ -190,11 +196,11 @@ func Import(ctx context.Context, dir, baseURL, token string) (id string, err err
 	}
 	q, err := c.json(ctx, "POST", "/quizzes", settings)
 	if err != nil {
-		return "", err
+		return Result{}, err
 	}
-	id = q.ID
+	id, created := q.ID, q
 	if id == "" {
-		return "", errors.New("API returned no quiz ID")
+		return Result{}, errors.New("API returned no quiz ID")
 	}
 	defer func() {
 		if err != nil {
@@ -208,7 +214,7 @@ func Import(ctx context.Context, dir, baseURL, token string) (id string, err err
 	}()
 	q, err = c.json(ctx, "POST", "/quizzes/"+id+"/persons/bulk", map[string]any{"names": m.Persons})
 	if err != nil {
-		return id, err
+		return Result{ID: id}, err
 	}
 	personIDs := map[string]string{}
 	for _, p := range q.Persons {
@@ -221,7 +227,7 @@ func Import(ctx context.Context, dir, baseURL, token string) (id string, err err
 		form := multipart.NewWriter(&body)
 		file, openErr := root.Open(picture.File)
 		if openErr != nil {
-			return id, openErr
+			return Result{ID: id}, openErr
 		}
 		part, partErr := form.CreateFormFile("file", "image")
 		if partErr == nil {
@@ -229,32 +235,32 @@ func Import(ctx context.Context, dir, baseURL, token string) (id string, err err
 		}
 		_ = file.Close()
 		if partErr != nil {
-			return id, partErr
+			return Result{ID: id}, partErr
 		}
 		if err := form.WriteField("person_id", personIDs[picture.Person]); err != nil {
-			return id, err
+			return Result{ID: id}, err
 		}
 		if err := form.WriteField("text", picture.Text); err != nil {
-			return id, err
+			return Result{ID: id}, err
 		}
 		if err := form.Close(); err != nil {
-			return id, err
+			return Result{ID: id}, err
 		}
 		q, err = c.send(ctx, "POST", "/quizzes/"+id+"/images", form.FormDataContentType(), &body)
 		if err != nil {
-			return id, err
+			return Result{ID: id}, err
 		}
 		imageID := ""
 		for _, image := range q.Images {
 			if !seenImages[image.ID] {
 				if imageID != "" {
-					return id, errors.New("upload returned multiple new images")
+					return Result{ID: id}, errors.New("upload returned multiple new images")
 				}
 				imageID = image.ID
 			}
 		}
 		if imageID == "" {
-			return id, errors.New("upload returned no new image")
+			return Result{ID: id}, errors.New("upload returned no new image")
 		}
 		seenImages[imageID] = true
 		uploaded = append(uploaded, imageID)
@@ -262,15 +268,15 @@ func Import(ctx context.Context, dir, baseURL, token string) (id string, err err
 			_, err = c.json(ctx, "PUT", "/quizzes/"+id+"/images/"+imageID+"/stickers",
 				map[string]any{"stickers": picture.Stickers})
 			if err != nil {
-				return id, err
+				return Result{ID: id}, err
 			}
 			if _, err = c.json(ctx, "PUT", "/quizzes/"+id+"/images/order", map[string]any{"ids": uploaded}); err != nil {
-				return id, err
+				return Result{ID: id}, err
 			}
 		}
 	}
 	if m.Open {
 		_, err = c.json(ctx, "PUT", "/quizzes/"+id, map[string]bool{"open": true})
 	}
-	return id, err
+	return Result{ID: id, ShortID: created.ShortID, PIN: created.PIN}, err
 }

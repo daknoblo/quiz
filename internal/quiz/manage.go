@@ -26,7 +26,7 @@ func (s *Server) manageRoutes() http.Handler {
 	m.HandleFunc("GET /quizzes", s.endpoint(s.listQuizzes))
 	m.HandleFunc("POST /quizzes", s.endpoint(s.createQuiz))
 	m.HandleFunc("GET /quizzes/{quiz}", s.endpoint(s.getQuiz))
-	m.HandleFunc("GET /quizzes/{quiz}/share", s.endpoint(s.shareQuiz))
+	m.HandleFunc("GET /quizzes/{quiz}/share", s.endpoint(s.adminShare))
 	m.HandleFunc("GET /quizzes/{quiz}/qr", s.endpoint(s.quizQR))
 	m.HandleFunc("PUT /quizzes/{quiz}", s.endpoint(s.updateQuiz))
 	m.HandleFunc("DELETE /quizzes/{quiz}", s.endpoint(s.deleteQuiz))

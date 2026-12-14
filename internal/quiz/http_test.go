@@ -74,7 +74,8 @@ func TestPublicHeaderAndTabUseEmbeddedLogo(t *testing.T) {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	cfg := Config{DataDir: t.TempDir(), AdminPassword: strings.Repeat("a", 16), APIToken: strings.Repeat("b", 32)}
+	cfg := Config{DataDir: t.TempDir(), AdminPassword: strings.Repeat("a", 16), APIToken: strings.Repeat("b", 32),
+		TrustedProxies: DefaultTrustedProxies(), ClientIPHeader: DefaultClientIPHeader}
 	store, err := OpenStore(cfg.DataDir)
 	if err != nil {
 		t.Fatal(err)
@@ -205,11 +206,22 @@ func TestMaximumUploadWithoutTemporaryDirectory(t *testing.T) {
 	}
 }
 
+// join sends the credentials the home page sends: the short ID, the PIN and a name.
+func (f *fixture) join(client *http.Client, name, pin string, status int) []byte {
+	f.t.Helper()
+	return f.joinWith(client, f.quiz.ShortID, name, pin, nil, status)
+}
+
+func (f *fixture) joinWith(client *http.Client, id, name, pin string, headers map[string]string, status int) []byte {
+	f.t.Helper()
+	return f.request(client, "POST", "/public/join", map[string]string{"id": id, "name": name, "pin": pin}, headers, status)
+}
+
 func (f *fixture) openAndJoin(name string) *http.Client {
 	f.t.Helper()
 	f.api("PUT", "/quizzes/"+f.quiz.ID, map[string]bool{"open": true}, 200, &f.quiz)
 	client := testClient(f.t)
-	f.request(client, "POST", "/public/quizzes/"+f.quiz.ID+"/join", map[string]string{"name": name, "pin": f.quiz.PIN}, nil, 200)
+	f.join(client, name, f.quiz.PIN, 200)
 	return client
 }
 
@@ -276,20 +288,20 @@ func TestJoinIdentityCapacityAndLateJoin(t *testing.T) {
 	f.upload(f.quiz.Persons[0], "")
 	client := f.openAndJoin("Player")
 	original := f.state(client).OwnID
-	f.request(testClient(t), "POST", "/public/quizzes/"+f.quiz.ID+"/join", map[string]string{"name": "player", "pin": f.quiz.PIN}, nil, 409)
-	f.request(client, "POST", "/public/quizzes/"+f.quiz.ID+"/join", map[string]string{"name": "Other", "pin": f.quiz.PIN}, nil, 200)
+	f.join(testClient(t), "player", f.quiz.PIN, 409)
+	f.join(client, "Other", f.quiz.PIN, 200)
 	if got := f.state(client).OwnID; got != original {
 		t.Fatal("reload changed identity")
 	}
 	f.control("start")
 	for i := 1; i < MaxPlayers; i++ {
 		late := testClient(t)
-		f.request(late, "POST", "/public/quizzes/"+f.quiz.ID+"/join", map[string]string{"name": fmt.Sprintf("Player %d", i), "pin": f.quiz.PIN}, nil, 200)
+		f.join(late, fmt.Sprintf("Player %d", i), f.quiz.PIN, 200)
 		if state := f.state(late); state.Phase != "lobby" || !state.WaitingForRelease || state.ImageURL != "" {
 			t.Fatal("late join bypassed the next-round lobby")
 		}
 	}
-	f.request(testClient(t), "POST", "/public/quizzes/"+f.quiz.ID+"/join", map[string]string{"name": "Overflow", "pin": f.quiz.PIN}, nil, 409)
+	f.join(testClient(t), "Overflow", f.quiz.PIN, 409)
 	f.api("DELETE", "/quizzes/"+f.quiz.ID+"/participants/"+original, nil, 200, nil)
 	f.request(client, "GET", "/public/quizzes/"+f.quiz.ID+"/state", nil, nil, 401)
 }
@@ -375,7 +387,7 @@ func (f *fixture) requireResponsive(handler http.Handler) {
 	done := make(chan int, 1)
 	go func() {
 		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, httptest.NewRequest("GET", "/public/quizzes", nil))
+		handler.ServeHTTP(rec, httptest.NewRequest("GET", "/admin/session", nil))
 		done <- rec.Code
 	}()
 	select {
@@ -395,7 +407,7 @@ func TestStalledRequestBodyDoesNotBlockOtherRequests(t *testing.T) {
 	body, stall := io.Pipe()
 	defer func() { _ = stall.Close() }()
 	go func() {
-		req := httptest.NewRequest("POST", "/public/quizzes/"+f.quiz.ID+"/join", body)
+		req := httptest.NewRequest("POST", "/public/join", body)
 		handler.ServeHTTP(httptest.NewRecorder(), req)
 	}()
 	time.Sleep(100 * time.Millisecond)

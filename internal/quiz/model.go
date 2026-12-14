@@ -19,6 +19,7 @@ const (
 
 type QuizMeta struct {
 	ID              string   `json:"id"`
+	ShortID         string   `json:"short_id"`
 	Title           string   `json:"title"`
 	Open            bool     `json:"open"`
 	Phase           string   `json:"phase"`

@@ -79,7 +79,7 @@ func TestNoSolutionLeakAcrossParticipantResponses(t *testing.T) {
 		map[string]any{"stickers": []Sticker{{Kind: "smile", X: .5, Y: .5, Size: .7}}}, 200, &f.quiz)
 	player := f.openAndJoin("Player")
 	f.control("start")
-	for _, path := range []string{"/", "/play/" + f.quiz.ID, "/public/quizzes",
+	for _, path := range []string{"/", "/play/" + f.quiz.ID, "/q/" + f.quiz.ShortID,
 		"/assets/app.js", "/assets/app.css", "/assets/theme.js", "/assets/logo.svg"} {
 		resp, err := player.Get(f.http.URL + path)
 		if err != nil {
@@ -251,8 +251,7 @@ func TestThirtySSEClientsAndSimultaneousGuesses(t *testing.T) {
 	for i := range clients {
 		clients[i] = testClient(t)
 		clients[i].Timeout = 15 * time.Second
-		f.request(clients[i], "POST", "/public/quizzes/"+f.quiz.ID+"/join",
-			map[string]string{"name": fmt.Sprintf("Player %d", i), "pin": f.quiz.PIN}, nil, 200)
+		f.join(clients[i], fmt.Sprintf("Player %d", i), f.quiz.PIN, 200)
 	}
 	f.control("start")
 	state := f.state(clients[0])

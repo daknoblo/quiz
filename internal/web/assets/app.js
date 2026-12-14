@@ -43,76 +43,100 @@
     a.href = href;
     return a;
   };
-  const quizCard = (q, action, href, withPIN = false) => {
+  const quizCard = (q, action, href) => {
     const card = node("article", undefined, "card quiz-card");
     card.dataset.quiz = q.id;
     const details = node("div", undefined, "quiz-card-details");
     details.append(node("h2", q.title));
-    details.append(node("p", Number.isInteger(q.image_count)
-      ? `${q.image_count} ${t("Bilder", "pictures")} · ${q.player_count} / ${q.max_players} ${t("Teilnehmer", "players")}`
-      : (q.open ? t("Geöffnet", "Open") : t("Geschlossen", "Closed")), "muted"));
+    details.append(node("p", `${t("Quiz-ID", "Quiz ID")} ${q.short_id} · ${q.open ? t("Beitritt geöffnet", "Joining open") : t("Beitritt geschlossen", "Joining closed")}`, "muted"));
     const qr = node("img", undefined, "quiz-card-qr");
-    qr.src = `/public/quizzes/${q.id}/qr${withPIN ? "?include_pin=1" : ""}`;
+    qr.src = `/public/quizzes/${q.id}/qr`;
     qr.alt = `${t("QR-Code zum Beitreten", "QR code to join")}: ${q.title}`;
     qr.width = qr.height = 128;
     qr.loading = "lazy";
     const trigger = node("button", undefined, "qr-trigger");
     trigger.type = "button";
-    trigger.dataset.qr = "";
-    trigger.setAttribute("aria-label", t("QR-Code vergrößern", "Enlarge QR code"));
+    trigger.dataset.qr = q.id;
+    trigger.setAttribute("aria-label", t("Teilen-Dialog mit QR-Code öffnen", "Open share dialog with QR code"));
     trigger.append(qr);
     card.append(details, trigger, link(action, href, "button quiz-action"));
     return card;
   };
-  let qrBlob, qrObjectURL, qrGeneration = 0;
+  const shareURL = (id) => document.body.dataset.mode === "admin" ? `/admin/api/quizzes/${id}/share` : `/public/quizzes/${id}/share`;
+  // Plain text always; rich text additionally, so Teams renders the link as clickable.
+  const copyText = async (text, html) => {
+    if (navigator.clipboard?.write && window.ClipboardItem) {
+      try {
+        await navigator.clipboard.write([new ClipboardItem({
+          "text/plain": new Blob([text], { type: "text/plain" }), "text/html": new Blob([html], { type: "text/html" })
+        })]);
+        return;
+      } catch { /* fall through to plain text */ }
+    }
+    if (navigator.clipboard?.writeText) {
+      try { await navigator.clipboard.writeText(text); return; } catch { /* fall through to selection */ }
+    }
+    const area = $("share-text");
+    area.focus();
+    area.select();
+    if (!document.execCommand("copy")) throw new Error("copy failed");
+  };
+  let shareData, shareGeneration = 0, copiedTimer;
   document.addEventListener("click", async (event) => {
     const trigger = event.target.closest("[data-qr]");
     if (!trigger) return;
+    const id = trigger.dataset.qr || document.body.dataset.quiz;
     try { await window.QuizUI.beforeShare?.(); }
     catch (err) { error(err); return; }
-    const img = trigger.querySelector("img");
-    const generation = ++qrGeneration;
-    const large = $("qr-large");
-    large.width = large.height = Math.max(320, Math.ceil(img.getBoundingClientRect().width * 2));
-    large.src = img.src;
+    const generation = ++shareGeneration;
+    shareData = undefined;
+    clearTimeout(copiedTimer);
+    $("qr-large").src = `/public/quizzes/${id}/qr?v=${Date.now()}`;
+    ["share-quiz-title", "share-id", "share-pin", "share-link"].forEach((key) => { $(key).textContent = ""; });
+    $("share-pin-row").hidden = true;
+    $("share-link").removeAttribute("href");
+    $("share-text").value = "";
+    $("copy-share").textContent = t("Kopieren", "Copy");
+    $("copy-share").disabled = true;
     $("qr-status").className = "muted";
-    $("qr-status").textContent = t("QR-Code wird geladen …", "Loading QR code …");
-    $("copy-qr").disabled = true;
-    $("download-qr").removeAttribute("href");
+    $("qr-status").textContent = t("Wird geladen …", "Loading …");
     $("qr-dialog").showModal();
-    qrBlob = fetch(img.src, { credentials: "same-origin", cache: "no-store" }).then(async (response) => {
-      if (!response.ok) throw new Error(t("QR-Code konnte nicht geladen werden", "Could not load QR code"));
-      return response.blob();
-    });
-    qrBlob.then((blob) => {
-      if (generation !== qrGeneration) return;
-      if (qrObjectURL) URL.revokeObjectURL(qrObjectURL);
-      qrObjectURL = URL.createObjectURL(blob);
-      $("download-qr").href = qrObjectURL;
-      $("copy-qr").disabled = false;
-      $("qr-status").textContent = t("Als Bild kopieren und direkt im Chat einfügen.", "Copy the image and paste it into your chat.");
-    }, (err) => {
-      if (generation !== qrGeneration) return;
+    try {
+      const share = await request(shareURL(id));
+      if (generation !== shareGeneration) return;
+      shareData = share;
+      $("share-quiz-title").textContent = share.title;
+      $("share-id").textContent = share.short_id;
+      $("share-pin").textContent = share.pin || "";
+      $("share-pin-row").hidden = !share.pin;
+      $("share-link").href = share.url;
+      $("share-link").textContent = share.url;
+      $("share-text").value = share.text;
+      $("copy-share").disabled = false;
+      $("qr-status").textContent = "";
+    } catch (err) {
+      if (generation !== shareGeneration) return;
       $("qr-status").className = "error";
       $("qr-status").textContent = err.message;
-    });
+    }
   });
   $("close-qr").addEventListener("click", () => $("qr-dialog").close());
-  $("qr-dialog").addEventListener("close", () => {
-    qrGeneration++;
-    if (qrObjectURL) { URL.revokeObjectURL(qrObjectURL); qrObjectURL = undefined; }
-  });
-  $("copy-qr").addEventListener("click", async () => {
+  $("qr-dialog").addEventListener("close", () => { shareGeneration++; clearTimeout(copiedTimer); });
+  $("copy-share").addEventListener("click", async () => {
+    if (!shareData) return;
+    const data = shareData;
     try {
-      if (!window.ClipboardItem || !navigator.clipboard?.write) {
-        throw new Error(t("Dieser Browser unterstützt kein Kopieren von Bildern. Bitte „Bild speichern“ verwenden.", "This browser cannot copy images. Please use Save image."));
-      }
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": qrBlob })]);
+      await copyText(data.text, data.html);
+      $("copy-share").textContent = t("Kopiert ✓", "Copied ✓");
       $("qr-status").className = "success";
-      $("qr-status").textContent = t("QR-Code kopiert – jetzt im Chat einfügen.", "QR code copied – paste it into your chat.");
-    } catch (err) {
+      $("qr-status").textContent = t("Kopiert – jetzt im Chat einfügen.", "Copied – now paste it into your chat.");
+      clearTimeout(copiedTimer);
+      copiedTimer = setTimeout(() => { $("copy-share").textContent = t("Kopieren", "Copy"); }, 3000);
+    } catch {
+      $("share-text").focus();
+      $("share-text").select();
       $("qr-status").className = "error";
-      $("qr-status").textContent = `${t("Kopieren nicht möglich. „Bild speichern“ bleibt verfügbar.", "Copy failed. Save image remains available.")} ${err.message}`;
+      $("qr-status").textContent = t("Automatisches Kopieren nicht möglich. Der Text ist markiert: mit Strg+C kopieren.", "Automatic copying is not available. The text is selected: copy it with Ctrl+C.");
     }
   });
   window.QuizUI = { t, $, node, error, clearError, run, request, button, link, quizCard };
@@ -125,33 +149,39 @@
   const mode = document.body.dataset.mode;
   const qid = document.body.dataset.quiz;
   if (mode === "home") {
-    let refreshing = false, previous;
-    const refresh = async () => {
-      if (refreshing) return;
-      refreshing = true;
-      try {
-        const quizzes = await request("/public/quizzes");
-        clearError();
-        const snapshot = JSON.stringify(quizzes);
-        if (snapshot === previous || $("qr-dialog").open) return;
-        const focused = document.activeElement;
-        const focusedQuiz = focused?.closest(".quiz-card")?.dataset.quiz;
-        const focusClass = focused?.classList.contains("qr-trigger") ? "qr-trigger" : "quiz-action";
-        const cards = quizzes.map((q) => quizCard(q, t("Mitspielen →", "Join →"), q.join_url || `/play/${q.id}`, q.can_share_pin));
-        $("quiz-list").replaceChildren(...(cards.length ? cards : [node("p", t("Noch kein Quiz geöffnet. Der Admin gibt es hier frei.", "No quiz is open yet. Your host will open one here."), "muted")]));
-        previous = snapshot;
-        cards.find((card) => card.dataset.quiz === focusedQuiz)?.querySelector("." + focusClass)?.focus({ preventScroll: true });
-      } catch (err) {
-        error(err);
-      } finally {
-        refreshing = false;
-      }
+    const idPattern = /^[23456789ABCDEFGHJKMNPQRSTVWXYZ]{6}$/;
+    const typedID = () => $("quiz-id").value.toUpperCase().replace(/[\s-]/g, "");
+    const showStep = (credentials) => {
+      $("join-step-id").hidden = credentials;
+      $("join-step-credentials").hidden = !credentials;
+      (credentials ? $("quiz-pin") : $("quiz-id")).focus();
     };
-    refresh();
-    setInterval(() => { if (!document.hidden) refresh(); }, 5000);
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
-    window.addEventListener("pageshow", (event) => { if (event.persisted) refresh(); });
-    $("qr-dialog").addEventListener("close", refresh);
+    const nextStep = () => {
+      const raw = typedID();
+      if (!idPattern.test(raw)) {
+        throw new Error(t("Bitte die sechsstellige Quiz-ID eingeben (Buchstaben und Ziffern 2–9; ohne 0, 1, O, I, L).", "Please enter the six-character quiz ID (letters and digits 2–9; no 0, 1, O, I, L)."));
+      }
+      $("join-id-display").textContent = `${raw.slice(0, 3)}-${raw.slice(3)}`;
+      showStep(true);
+    };
+    $("join-form").addEventListener("submit", run(async () => {
+      if (!$("join-step-id").hidden) { nextStep(); return; }
+      const name = $("player-name").value.trim();
+      if (!/^[0-9]{4}$/.test($("quiz-pin").value)) throw new Error(t("Die PIN besteht aus vier Ziffern.", "The PIN has four digits."));
+      if (!name) throw new Error(t("Bitte einen Spielernamen eingeben.", "Please enter a player name."));
+      let result;
+      try {
+        result = await request("/public/join", { method: "POST", body: JSON.stringify({ id: $("join-id-display").textContent, pin: $("quiz-pin").value, name }) });
+      } catch (err) {
+        if (err.status === 403) { $("quiz-pin").value = ""; $("quiz-pin").focus(); }
+        throw err;
+      }
+      location.assign(`/play/${result.quiz}`);
+    }));
+    $("change-id").addEventListener("click", () => { clearError(); $("quiz-pin").value = ""; showStep(false); });
+    if (qid) {
+      try { nextStep(); } catch { showStep(false); }
+    }
     return;
   }
   if (!["play", "moderate"].includes(mode)) return;
@@ -163,39 +193,22 @@
   let entered = true;
   let lastSync = Date.now();
   const choices = new Map();
-  const formatTime = (ms) => ms == null ? "—" : `${(ms / 1000).toLocaleString(lang, { minimumFractionDigits: 2, maximumFractionDigits: 3 })} s`;
-  let invitation = "";
-  const setInvitation = (token) => {
-    invitation = token;
-    $("quiz-pin").disabled = !!token;
-    $("quiz-pin").required = !token;
-    $("quiz-pin").value = "";
-    $("quiz-pin").placeholder = token ? "••••" : "";
-    $("invitation-note").hidden = !token;
+  // Display only: stored times, ranking and tie-breaks keep full precision.
+  const formatTime = (ms) => ms == null ? "—" : `${(ms / 1000).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
+  // Gold, silver and bronze for places 1–3, shared by every participant of a tied place.
+  const medal = (rank) => {
+    if (!(rank >= 1 && rank <= 3)) return undefined;
+    const img = node("img", undefined, "medal");
+    img.src = `/assets/medal-${rank}.svg`;
+    img.width = img.height = 28;
+    img.alt = img.title = `${t("Platz", "Place")} ${rank}`;
+    return img;
   };
-  const readInvitation = (fragment) => {
-    if (fragment.has("invite")) setInvitation(fragment.get("invite") || "");
-    else if (fragment.has("pin")) {
-      setInvitation("");
-      $("quiz-pin").value = fragment.get("pin");
-    }
+  const setLabel = (b, text) => {
+    b.querySelector(".label").textContent = text;
+    b.title = text;
+    b.setAttribute("aria-label", text);
   };
-  if (!moderator) {
-    const readURLInvitation = () => {
-      const fragment = new URLSearchParams(location.hash.slice(1));
-      if (fragment.has("pin") || fragment.has("invite")) {
-        readInvitation(fragment);
-        clearError();
-        fragment.delete("pin");
-        fragment.delete("invite");
-        const clean = new URL(location.href);
-        clean.hash = fragment.toString();
-        history.replaceState(history.state, "", clean);
-      }
-    };
-    readURLInvitation();
-    window.addEventListener("hashchange", readURLInvitation);
-  }
   const connection = (message, status = "pending") => {
     $("connection").textContent = message;
     $("connection").className = `sync-badge sync-${status}`;
@@ -219,41 +232,31 @@
     choices.forEach((b) => { b.hidden = !b.dataset.name.toLocaleLowerCase(lang).includes(text); });
   };
   const updateOverview = (info) => {
-    const previousLink = overviewInfo?.join_url;
     overviewInfo = info;
     $("game-panel").hidden = false;
     $("game-title").textContent = info.title;
     $("overview-images").textContent = info.image_count;
     $("overview-persons").textContent = info.person_count;
     $("overview-players").textContent = `${info.player_count} / ${info.max_players}`;
-    if (info.join_url) {
-      document.querySelectorAll("[data-join-link]").forEach((a) => { a.href = info.join_url; });
-      if (!moderator && !info.joined) {
-        readInvitation(new URLSearchParams(new URL(info.join_url).hash.slice(1)));
-      }
-    }
-    const qrURL = publicBase + "/qr" + (info.can_share_pin ? "?include_pin=1" : "");
-    if (info.can_share_pin && previousLink && previousLink !== info.join_url) {
-      $("overview-qr").src = qrURL + "&v=" + Date.now();
-    } else if ($("overview-qr").getAttribute("src")?.split("&v=")[0] !== qrURL) $("overview-qr").src = qrURL;
+    $("overview-short-id").textContent = info.short_id;
+    document.querySelectorAll("[data-join-link]").forEach((a) => {
+      a.href = info.join_url;
+      a.textContent = info.join_url.replace(/^https?:\/\//, "");
+    });
     $("bonus-rules").textContent = t(`Richtig geraten: 1000 Punkte plus bis zu 500 Zeitbonus. Der Bonus sinkt innerhalb von ${info.bonus_seconds} Sekunden auf 0.`,
       `Correct guess: 1000 points plus up to 500 speed bonus. The bonus decreases to 0 over ${info.bonus_seconds} seconds.`);
-    const available = info.open && info.phase !== "finished" && info.player_count < info.max_players;
     const phaseText = {
       lobby: state?.waiting_for_release
         ? t("Eine Bildrunde läuft bereits. Du wartest auf die nächste Freigabe.", "A picture round is running. You are waiting for the next release.")
         : "",
-      question: t("Das Quiz läuft bereits. Nach dem Beitritt wartest du auf die nächste Bildfreigabe.", "The quiz is running. After joining, wait for the next picture release."),
+      question: t("Das Quiz läuft bereits.", "The quiz is already running."),
       revealed: t("Die aktuelle Runde ist aufgelöst.", "The current round has been revealed."),
       skipped: t("Die nächste Runde startet bald.", "The next round will start soon."),
       finished: t("Dieses Quiz ist beendet.", "This quiz has finished.")
     };
-    $("overview-phase").textContent = !info.joined && !moderator && !available && info.phase !== "finished"
-      ? t("Derzeit ist kein Beitritt möglich: Das Quiz ist geschlossen oder voll.", "Joining is currently unavailable: the quiz is closed or full.")
-      : phaseText[info.phase];
+    $("overview-phase").textContent = phaseText[info.phase];
     $("overview-phase").hidden = !$("overview-phase").textContent;
     if (!moderator) {
-      $("join-panel").hidden = info.joined || !available;
       $("entry-actions").hidden = !info.joined;
       $("enter-quiz").hidden = entered;
       $("joined-as").textContent = info.joined ? `${t("Du spielst als", "You are playing as")} ${info.player_name}` : "";
@@ -268,15 +271,9 @@
     entered = value;
     history.replaceState({ ...history.state, quizEntered: value ? qid : null }, "");
   };
-  const showJoin = () => {
+  const leave = () => {
     source?.close();
-    state = undefined;
-    rememberEntry(false);
-    $("quiz-overview").hidden = false;
-    ["round-panel", "score-panel", "phase-message", "guess-count", "timer", "timer-caption", "show-overview"].forEach((id) => { $(id).hidden = true; });
-    $("game-image").removeAttribute("src");
-    updateOverview({ ...overviewInfo, joined: false, player_name: "", can_share_pin: moderator, join_url: undefined });
-    if (!moderator) document.querySelectorAll("[data-join-link]").forEach((a) => { a.href = `/play/${qid}`; });
+    location.assign(overviewInfo?.short_id ? `/q/${overviewInfo.short_id}` : "/");
   };
   const renderPicture = () => {
     const visible = entered && ["question", "revealed"].includes(state?.phase);
@@ -287,7 +284,7 @@
     const toggle = $("toggle-original");
     if (toggle) {
       toggle.disabled = state?.phase !== "revealed" || !state.original_url;
-      toggle.textContent = useOriginal ? t("Bild mit Stickern anzeigen", "Show picture with stickers") : t("Original anzeigen", "Show original");
+      setLabel(toggle, useOriginal ? t("Bild mit Stickern anzeigen", "Show picture with stickers") : t("Original anzeigen", "Show original"));
       toggle.setAttribute("aria-pressed", String(useOriginal));
     }
   };
@@ -344,7 +341,9 @@
           people.append(node("strong", finale.complete ? "—" : "?"),
             node("p", finale.complete ? t("Rang entfällt bei Gleichstand", "Place omitted due to a tie") : t("Noch verdeckt", "Not revealed yet"), "muted"));
         }
-        step.append(people, node("div", `#${rank}`, "podium-platform"));
+        const platform = node("div", undefined, "podium-platform");
+        platform.append(...(rows.length ? [medal(rank)] : []), node("span", `#${rank}`));
+        step.append(people, platform);
         return step;
       }));
       $("remaining-players").replaceChildren(...state.standings.filter((r) => r.rank > 3).map((r) => {
@@ -358,7 +357,11 @@
     }
     $("standings").replaceChildren(...state.standings.map((row) => {
       const tr = node("tr", undefined, row.participant_id === state.own_id ? "own" : "");
-      [row.rank, row.name, row.hits, row.hits ? formatTime(row.time_ms) : "—",
+      const rank = node("td", undefined, "rank-cell");
+      const place = finale ? medal(row.rank) : undefined;
+      rank.append(...(place ? [place] : []), node("span", String(row.rank)));
+      tr.append(rank);
+      [row.name, row.hits, row.hits ? formatTime(row.time_ms) : "—",
         row.attempts ? formatTime(row.total_time_ms) : "—", row.base_points, row.bonus_points, row.points]
         .forEach((value) => tr.append(node("td", String(value))));
       const detail = node("td");
@@ -382,8 +385,7 @@
     offset = state.server_time - Date.now();
     updateOverview({ ...overviewInfo, title: state.title, phase: state.phase,
       image_count: state.round_count, person_count: state.options.length,
-      player_count: state.total, joined: !!state.own_id, player_name: state.own_name, bonus_seconds: state.bonus_seconds,
-      join_url: state.join_url || overviewInfo.join_url, can_share_pin: !!state.join_url || overviewInfo.can_share_pin });
+      player_count: state.total, joined: !!state.own_id, player_name: state.own_name, bonus_seconds: state.bonus_seconds });
     const onOverview = !entered || state.phase === "lobby";
     $("quiz-overview").hidden = !onOverview;
     $("show-overview").hidden = onOverview || moderator;
@@ -436,7 +438,7 @@
               await request(publicBase + "/answers", { method: "POST", body: JSON.stringify({ round_id: roundID, choice: option.key }) });
               draw(await request(base + "/state"));
             } catch (err) {
-              if (err.status === 401) showJoin();
+              if (err.status === 401) leave();
               throw err;
             } finally { pending = false; pendingChoice = undefined; if (state) draw(state); }
           }, "choice");
@@ -468,7 +470,7 @@
         : ["reveal", "skip"].includes(action) ? state.phase !== "question"
           : action === "next" ? !["revealed", "skipped"].includes(state.phase)
             : state.phase === "finished";
-      if (action === "next") b.textContent = state.finale_pending ? t("Zum Finale", "Start awards") : t("Nächste Runde", "Next round");
+      if (action === "next") setLabel(b, state.finale_pending ? t("Zum Finale", "Start awards") : t("Nächste Runde", "Next round"));
     });
     clock();
   };
@@ -493,26 +495,11 @@
     source.addEventListener("error", () => connection(t("Sync unterbrochen · verbinde erneut …", "Sync lost · reconnecting …"), "error"));
     source.addEventListener("revoked", () => {
       source.close();
-      if (!moderator) showJoin();
+      if (!moderator) { leave(); return; }
       connection(t("Sitzung beendet", "Session ended"), "error");
       error(new Error(t("Sitzung beendet oder Quiz gelöscht. Bitte neu beitreten.", "Session ended or quiz deleted. Please rejoin.")));
     });
   };
-  $("join-form")?.addEventListener("submit", run(async () => {
-    try {
-      await request(publicBase + "/join", { method: "POST", body: JSON.stringify({ name: $("player-name").value.trim(), pin: $("quiz-pin").value, invite: invitation }) });
-    } catch (err) {
-      if (err.status === 410 && invitation) {
-        setInvitation("");
-        $("quiz-pin").focus();
-      }
-      throw err;
-    }
-    updateOverview(await request(publicBase));
-    rememberEntry(true);
-    draw(await request(base + "/state"));
-    connect();
-  }));
   $("enter-quiz")?.addEventListener("click", run(async () => {
     rememberEntry(true);
     draw(await request(base + "/state"));
@@ -555,11 +542,14 @@
       if (!info.authenticated) { location.assign("/admin"); return; }
       csrf = info.csrf;
     }
-    updateOverview(await request(publicBase));
-    connection(moderator || overviewInfo.joined ? t("Verbinde …", "Connecting …") : t("Bereit zum Beitreten", "Ready to join"));
-    if (moderator || overviewInfo.joined) {
-      draw(await request(base + "/state"));
-      connect();
+    try { updateOverview(await request(publicBase)); }
+    catch (err) {
+      // Without a participation there is nothing to see here; joining starts on the home page.
+      if (!moderator && err.status === 404) { location.replace("/"); return; }
+      throw err;
     }
+    connection(t("Verbinde …", "Connecting …"));
+    draw(await request(base + "/state"));
+    connect();
   })();
 })();

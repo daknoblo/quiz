@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -90,26 +90,17 @@ func (s *Server) sameOrigin(r *http.Request) bool {
 	return origin == expected
 }
 
-func remoteIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	// Do not trust spoofable forwarding headers. Restrict ingress at the proxy.
-	return host
-}
-
 func (s *Server) allow(key string, max int, window time.Duration) bool {
 	now := time.Now()
 	b := s.limits[key]
 	if !b.Until.After(now) {
-		if len(s.limits) >= 8192 {
+		if len(s.limits) >= maxLimitEntries {
 			for key, old := range s.limits {
 				if !old.Until.After(now) {
 					delete(s.limits, key)
 				}
 			}
-			if len(s.limits) >= 8192 {
+			if len(s.limits) >= maxLimitEntries {
 				return false
 			}
 		}
@@ -121,6 +112,42 @@ func (s *Server) allow(key string, max int, window time.Duration) bool {
 	b.Count++
 	s.limits[key] = b
 	return true
+}
+
+const maxLimitEntries = 8192
+
+// blocked reports whether key has used up max strikes in its current window and,
+// if so, how long the window lasts.
+func (s *Server) blocked(key string, max int) (time.Duration, bool) {
+	b := s.limits[key]
+	wait := time.Until(b.Until)
+	return wait, wait > 0 && b.Count >= max
+}
+
+// strike records one failure. Entries that must never be dropped (essential)
+// ignore the table size limit; others are skipped while the table is full.
+func (s *Server) strike(key string, window time.Duration, essential bool) {
+	now := time.Now()
+	b, exists := s.limits[key]
+	if !b.Until.After(now) {
+		if !exists && !essential && len(s.limits) >= maxLimitEntries {
+			for old, v := range s.limits {
+				if !v.Until.After(now) {
+					delete(s.limits, old)
+				}
+			}
+			if len(s.limits) >= maxLimitEntries {
+				return
+			}
+		}
+		b = bucket{Until: now.Add(window)}
+	}
+	b.Count++
+	s.limits[key] = b
+}
+
+func retryAfter(w http.ResponseWriter, wait time.Duration) {
+	w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
 }
 
 func (s *Server) auth(next http.Handler, api bool) http.Handler {
@@ -173,7 +200,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, problem(403, "CSRF-Prüfung fehlgeschlagen / CSRF check failed"))
 		return
 	}
-	key := "login:" + remoteIP(r)
+	key := "login:" + s.clientKey(r)
 	if !s.allow(key, 5, 15*time.Minute) {
 		w.Header().Set("Retry-After", "900")
 		s.fail(w, problem(429, "Anmeldung 15 Minuten gesperrt / login locked for 15 minutes"))
