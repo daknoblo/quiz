@@ -172,8 +172,36 @@ footer { color: var(--cp-text-muted); padding: 24px 32px; text-align: center; fo
 .rules h3 { margin-top: 0; }
 .rules p:last-child { margin-bottom: 0; }
 .joined-as { font-weight: 650; color: var(--cp-accent); }
-.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.moderator-label { flex-basis: 100%; color: var(--cp-text-muted); }
+.controls { container-type: inline-size; }
+.moderator-label { display: block; margin-bottom: 12px; color: var(--cp-text-muted); }
+.control-row { display: flex; flex-wrap: nowrap; align-items: center; gap: 16px; }
+.control-group { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; flex-shrink: 0; }
+.control-danger { margin-left: auto; }
+.control-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 14px; white-space: nowrap; flex-shrink: 0; }
+.control-btn .icon { flex-shrink: 0; }
+.control-btn:disabled { background: var(--cp-surface-soft); color: var(--cp-text-muted); border: 1px dashed var(--cp-border-strong); opacity: .65; }
+.control-btn:disabled:hover { background: var(--cp-surface-soft); color: var(--cp-text-muted); }
+.control-btn.danger:not(:disabled) { border-color: var(--cp-danger); color: var(--cp-danger); }
+.control-btn.danger:not(:disabled):hover { background: var(--cp-danger); color: var(--cp-surface); }
+/* One row at every width. Labels drop out stepwise: destructive group, then neutral group, then primary group; icons keep title and aria-label. */
+@container (max-width: 1310px) {
+  .control-danger .label { display: none; }
+  .control-danger .control-btn { padding: 8px 10px; }
+}
+@container (max-width: 930px) {
+  .control-neutral .label { display: none; }
+  .control-neutral .control-btn { padding: 8px 10px; }
+}
+@container (max-width: 680px) {
+  .control-primary .label { display: none; }
+  .control-primary .control-btn { padding: 8px 10px; }
+  .control-row { justify-content: space-between; gap: 6px; }
+}
+@container (max-width: 420px) {
+  .control-row, .control-group { gap: 4px; }
+  .control-row .control-btn { padding: 6px; }
+  .control-btn .icon { width: 18px; height: 18px; }
+}
 .chips { list-style: none; display: flex; gap: 8px; flex-wrap: wrap; padding: 0; }
 .chips li { padding: 8px 16px; background: var(--cp-surface-soft); border-radius: .625rem; border: 1px solid var(--cp-border); }
 .photo-frame { display: grid; place-items: center; border: 1px solid var(--cp-border); border-radius: 16px; overflow: hidden; background: var(--cp-surface); min-height: 160px; }
@@ -206,7 +234,11 @@ tr.own { background: var(--cp-accent-soft); font-weight: 700; }
 .podium-people > strong { font-size: 2rem; }
 .podium-person strong { display: block; font-size: clamp(.95rem, 2vw, 1.4rem); }
 .podium-people p { font-size: .875rem; margin: 4px 0 0; }
-.podium-platform { display: grid; place-items: center; border: 1px solid var(--cp-accent); border-radius: 0 0 .625rem .625rem; color: var(--cp-accent); background: var(--cp-accent-soft); font-size: 2rem; font-weight: 750; }
+.podium-platform { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 1px solid var(--cp-accent); border-radius: 0 0 .625rem .625rem; color: var(--cp-accent); background: var(--cp-accent-soft); font-size: 2rem; font-weight: 750; }
+.medal { display: block; flex-shrink: 0; }
+.podium-platform .medal { width: 44px; height: 44px; }
+.rank-cell span, .rank-cell .medal { vertical-align: middle; }
+.rank-cell .medal { display: inline-block; width: 24px; height: 24px; margin-right: 8px; }
 .podium-rank-1 .podium-platform { height: 180px; }
 .podium-rank-2 .podium-platform { height: 140px; }
 .podium-rank-3 .podium-platform { height: 100px; }

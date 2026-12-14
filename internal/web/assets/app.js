@@ -193,7 +193,22 @@
   let entered = true;
   let lastSync = Date.now();
   const choices = new Map();
-  const formatTime = (ms) => ms == null ? "—" : `${(ms / 1000).toLocaleString(lang, { minimumFractionDigits: 2, maximumFractionDigits: 3 })} s`;
+  // Display only: stored times, ranking and tie-breaks keep full precision.
+  const formatTime = (ms) => ms == null ? "—" : `${(ms / 1000).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
+  // Gold, silver and bronze for places 1–3, shared by every participant of a tied place.
+  const medal = (rank) => {
+    if (!(rank >= 1 && rank <= 3)) return undefined;
+    const img = node("img", undefined, "medal");
+    img.src = `/assets/medal-${rank}.svg`;
+    img.width = img.height = 28;
+    img.alt = img.title = `${t("Platz", "Place")} ${rank}`;
+    return img;
+  };
+  const setLabel = (b, text) => {
+    b.querySelector(".label").textContent = text;
+    b.title = text;
+    b.setAttribute("aria-label", text);
+  };
   const connection = (message, status = "pending") => {
     $("connection").textContent = message;
     $("connection").className = `sync-badge sync-${status}`;
@@ -269,7 +284,7 @@
     const toggle = $("toggle-original");
     if (toggle) {
       toggle.disabled = state?.phase !== "revealed" || !state.original_url;
-      toggle.textContent = useOriginal ? t("Bild mit Stickern anzeigen", "Show picture with stickers") : t("Original anzeigen", "Show original");
+      setLabel(toggle, useOriginal ? t("Bild mit Stickern anzeigen", "Show picture with stickers") : t("Original anzeigen", "Show original"));
       toggle.setAttribute("aria-pressed", String(useOriginal));
     }
   };
@@ -326,7 +341,9 @@
           people.append(node("strong", finale.complete ? "—" : "?"),
             node("p", finale.complete ? t("Rang entfällt bei Gleichstand", "Place omitted due to a tie") : t("Noch verdeckt", "Not revealed yet"), "muted"));
         }
-        step.append(people, node("div", `#${rank}`, "podium-platform"));
+        const platform = node("div", undefined, "podium-platform");
+        platform.append(...(rows.length ? [medal(rank)] : []), node("span", `#${rank}`));
+        step.append(people, platform);
         return step;
       }));
       $("remaining-players").replaceChildren(...state.standings.filter((r) => r.rank > 3).map((r) => {
@@ -340,7 +357,11 @@
     }
     $("standings").replaceChildren(...state.standings.map((row) => {
       const tr = node("tr", undefined, row.participant_id === state.own_id ? "own" : "");
-      [row.rank, row.name, row.hits, row.hits ? formatTime(row.time_ms) : "—",
+      const rank = node("td", undefined, "rank-cell");
+      const place = finale ? medal(row.rank) : undefined;
+      rank.append(...(place ? [place] : []), node("span", String(row.rank)));
+      tr.append(rank);
+      [row.name, row.hits, row.hits ? formatTime(row.time_ms) : "—",
         row.attempts ? formatTime(row.total_time_ms) : "—", row.base_points, row.bonus_points, row.points]
         .forEach((value) => tr.append(node("td", String(value))));
       const detail = node("td");
@@ -449,7 +470,7 @@
         : ["reveal", "skip"].includes(action) ? state.phase !== "question"
           : action === "next" ? !["revealed", "skipped"].includes(state.phase)
             : state.phase === "finished";
-      if (action === "next") b.textContent = state.finale_pending ? t("Zum Finale", "Start awards") : t("Nächste Runde", "Next round");
+      if (action === "next") setLabel(b, state.finale_pending ? t("Zum Finale", "Start awards") : t("Nächste Runde", "Next round"));
     });
     clock();
   };

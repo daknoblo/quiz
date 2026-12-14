@@ -118,6 +118,14 @@ kennt, sieht weder Titel noch Teilnehmerzahlen noch sonst etwas über ein Quiz.
    Text zum manuellen Kopieren mit Strg+C. Die Moderationsansicht und der Dialog für
    Teilnehmer zeigen QR-Code, Quiz-ID und Link, **nie die PIN**; deren Kopier-Text
    enthält entsprechend keine PIN-Zeile.
+   Die Moderations-Steuerung bleibt in jeder Breite **einzeilig**: Ablauf (Start,
+   Auflösen, Nächste Runde) ist farbig hervorgehoben, Überspringen und
+   „Original anzeigen“ sind neutral, die destruktiven Aktionen (Beenden, Runde neu
+   starten, Quiz zurücksetzen) stehen rot am rechten Rand. Jeder Button hat ein
+   lokales Inline-SVG-Icon; bei wenig Platz entfallen zuerst die Texte der
+   destruktiven, dann der neutralen, zuletzt der Ablauf-Buttons (Icon mit Tooltip
+   und `aria-label` bleibt). Deaktivierte Buttons erscheinen grau mit gestrichelter
+   Kontur; die Bestätigungen für Neustart, Zurücksetzen und Beenden bleiben.
 5. Start → Auflösen → Nächste Runde. Überspringen gibt keine Punkte und verrät
    keine Lösung; Beenden überspringt eine noch aktive Runde und öffnet die Siegerehrung.
    Nach dem letzten aufgelösten Bild führt **„Zum Finale“** dorthin. Der letzte
@@ -170,6 +178,10 @@ Reload/Neustart fortgesetzt. Die Tabelle zeigt Treffer, Trefferzeit, Zeit aller
 abgegebenen Tipps (auch falsche/übersprungene), Basis-, Bonus- und Gesamtpunkte.
 **„Bilddetails“** schlüsselt jeden freigegebenen Spieler zusätzlich je Runde auf;
 übersprungene Bilder verraten dabei keine Lösung.
+Zeiten werden nur mit einer Nachkommastelle angezeigt (`74,7 s` bzw. `74.7 s`);
+Speicherung, Rangberechnung und API bleiben millisekundengenau. Die Plätze 1–3
+tragen lokale Gold-/Silber-/Bronze-Medaillen (SVG) auf dem Podest und in der
+Ergebnistabelle, bei Gleichstand für alle Geteilten.
 
 ### Quiz-ID, Direktlink und QR-Code
 
