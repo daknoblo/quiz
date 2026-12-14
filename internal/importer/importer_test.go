@@ -132,3 +132,35 @@ images:
 		t.Fatal("network request made before manifest validation")
 	}
 }
+
+func TestImportExtraNamesAreAnswerOptionsOnly(t *testing.T) {
+	server, store, token := importerServer(t)
+	dir := t.TempDir()
+	writeFixture(t, dir, `title: Extra Names
+extra_names:
+  - Carla Example
+  - alice example
+persons:
+  - Bert Example
+images:
+  - file: photo.png
+    person: Alice Example
+`, true)
+	res, err := Import(context.Background(), dir, server, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, err := store.Get(res.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// "alice example" and the picture's "Alice Example" are one person; the others only answer options.
+	names := map[string]string{}
+	for _, p := range q.Persons {
+		names[p.ID] = strings.ToLower(p.Name)
+	}
+	if len(q.Persons) != 3 || len(q.Images) != 1 || names[q.Images[0].PersonID] != "alice example" {
+		data, _ := json.Marshal(q)
+		t.Fatalf("unexpected import: %s", data)
+	}
+}

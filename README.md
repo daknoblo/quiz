@@ -83,7 +83,10 @@ kennt, sieht weder Titel noch Teilnehmerzahlen noch sonst etwas über ein Quiz.
 
 1. Oben rechts **Admin** öffnen und mit `QUIZ_ADMIN_PASSWORD` anmelden.
 2. Quiz anlegen und oben **Quiz-PIN** sowie **Bonus-Sekunden pro Bild** einstellen.
-   Personen zeilenweise hinzufügen: Personen ohne Bild stehen kompakt im
+   Es gibt zwei gleichwertige Wege, jederzeit nutzbar: **„Person mit Bild
+   hinzufügen“** (Name neu oder aus den vorhandenen Personen, Bild, optionaler
+   Begleittext in einem Schritt) und **„Namen nur als Antwortoption hinzufügen“**
+   (zeilenweise, bereits vorhandene Namen werden übersprungen). Personen ohne Bild stehen kompakt im
    einklappbaren Bereich **„Weitere Namen – nur als Antwortoption“** unter der Liste
    (umbenennen, entfernen oder ein Bild hochladen; mit Bild wandert die Person ans
    Ende der Bildreihenfolge). **Personen & Bildreihenfolge** enthält nur Bilder:
@@ -358,14 +361,47 @@ Unberechtigte Zugriffe auf Originale und Admin-Vorschaubilder liefern bewusst
 | Ressourcen | Endpunkte |
 |---|---|
 | Quiz | `GET/POST /quizzes`, `GET/PUT/DELETE /quizzes/{quiz}` |
-| Personen | `GET/POST …/persons`, `POST …/persons/bulk`, `GET/PUT/DELETE …/persons/{person}` |
-| Bilder | `GET/POST …/images` (Upload multipart), `GET/PUT/DELETE …/images/{image}`, `PUT …/images/order`; jedes Bild enthält `stickers` und die Anzahl `sticker_count` |
+| Personen | `GET …/persons` (je Person `image_count`/`has_image`), `POST …/persons` und `POST …/persons/bulk` (reine Antwortoptionen), `GET/PUT/DELETE …/persons/{person}` |
+| Bilder | `GET/POST …/images` (Upload multipart mit `person_id` **oder** `person_name`), `GET/PUT/DELETE …/images/{image}`, `PUT …/images/order`; jedes Bild enthält `stickers` und die Anzahl `sticker_count` |
 | Bildreihenfolge | `PUT …/content/order` (gleichbedeutend mit `PUT …/images/order`; vollständige Liste der Bild-IDs, IDs von Personen ohne Bild werden ignoriert), `POST …/content/shuffle` (mischt nur Bilder, mindestens zwei) |
 | Teilen | `GET …/share` (Direktlink, Quiz-ID, PIN und fertiger Teilen-Text als `text`/`html`), `GET …/qr` (PNG des Direktlinks ohne PIN) |
 | Geschützte Admin-Bilder | `GET …/images/{image}/original` (ohne Sticker), `GET …/images/{image}/thumbnail` (Vorschau **mit** Stickern) |
 | Sticker | `GET/POST/PUT …/images/{image}/stickers`, `GET/PUT/DELETE …/stickers/{sticker}` |
 | Moderation | `POST …/control/{start\|next\|reveal\|skip\|stop\|restart\|reset\|reveal-result}` |
 | Ergebnisse/Teilnahme | `GET …/results`, `GET …/results/{participant}`, `GET …/participants`, `DELETE …/participants/{participant}` |
+
+Personen und Bilder sind unabhängig: Eine Person kann nur Antwortoption sein
+(ohne Bild) oder ein oder mehrere Bilder haben.
+
+```sh
+API=http://127.0.0.1:8100/api/v1; AUTH="Authorization: Bearer $QUIZ_API_TOKEN"
+
+# Person mit Bild: vorhandener Name (ohne Beachtung der Großschreibung) wird verwendet, sonst neu angelegt.
+curl -H "$AUTH" -F person_name="Alice Example" -F text="Ein altes Foto" -F file=@alice.jpg $API/quizzes/$QUIZ/images
+# → Quiz-JSON plus "image_id", "person_id", "person_created": true|false
+
+# Bild für eine vorhandene Person (wie bisher)
+curl -H "$AUTH" -F person_id=$PERSON -F file=@zweites.jpg $API/quizzes/$QUIZ/images
+
+# Reine Antwortoptionen; bulk ist idempotent
+curl -H "$AUTH" -H 'Content-Type: application/json' -d '{"names":["Bert Example","alice example"]}' \
+  $API/quizzes/$QUIZ/persons/bulk
+# → Quiz-JSON plus "created": [{…}], "skipped": ["alice example"]
+
+# Wer ist nur Antwortoption?
+curl -H "$AUTH" $API/quizzes/$QUIZ/persons | jq '.[] | select(.has_image|not) | .name'
+
+# Bild löschen: Person bleibt Antwortoption. Person mit Bildern löschen nur mit Bestätigung (sonst 409).
+curl -X DELETE -H "$AUTH" $API/quizzes/$QUIZ/images/$IMAGE
+curl -X DELETE -H "$AUTH" "$API/quizzes/$QUIZ/persons/$PERSON?with_images=1"
+```
+
+**Während eines laufenden Quiz** sind nur Hinzufügen erlaubt (Umbenennen, Löschen,
+Sortieren und Sticker bleiben auf die Lobby beschränkt). Neue Bilder und Antwortoptionen
+gelten ab der nächsten Runde. In der Lobby und nach dem Auflösen oder Überspringen einer
+Runde geht beides; während einer offenen Runde nur ein Bild für eine bereits vorhandene
+Person, denn eine neue Antwortoption würde die laufende Runde verändern (sonst `409`).
+Nach Quizende ist nichts mehr hinzufügbar (`409`).
 
 `content_order` enthält ausschließlich Bild-IDs in Spielreihenfolge; Personen ohne
 Bild sind reine Antwortoptionen (`persons`). Beim Start bereinigt eine Migration
@@ -447,9 +483,10 @@ title: Teamrunde
 open: false
 pin: "0123"  # optional; sonst zufällig erzeugt
 bonus_seconds: 30
-persons:
-  - Alice Example
+persons:          # optional: weitere Namen, die nur Antwortoption sind
   - Bert Example
+extra_names:      # gleichbedeutend mit persons, gedacht für reine Antwortnamen
+  - Carla Example
 images:
   - file: alice.jpg
     person: Alice Example
@@ -472,7 +509,9 @@ QUIZ_BASE_URL=http://127.0.0.1:8100 bin/quizctl -dir ./bilder
 `quizctl` gibt nach dem Import neben dem Verwaltungslink die **Quiz-ID**, die
 **PIN** und den Direktlink aus (`Quiz-ID: ABC-DEF`, `PIN: 0123`,
 `Link: …/q/ABC-DEF`).
-Bildpersonen werden automatisch zur Personenliste ergänzt. Import prüft Manifest
+Bildpersonen werden automatisch zur Personenliste ergänzt (Namen werden ohne
+Beachtung der Großschreibung zusammengeführt); `persons` und `extra_names` legen
+reine Antwortoptionen ohne Bild an. Import prüft Manifest
 und Dateigrenzen vor dem ersten Request, liest ausschließlich innerhalb des
 Importordners (auch keine Symlink-Ausbrüche) und entfernt ein teilweise erstelltes
 Quiz bei einem Fehler wieder. Fehlgeschlagene Bereinigung meldet ausdrücklich

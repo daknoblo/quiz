@@ -126,6 +126,7 @@ paths:
       tags: [Personen]
       operationId: listPersons
       summary: Personen des Quiz lesen
+      description: Jede Person nennt ihre Bildanzahl; `has_image=false` bedeutet reine Antwortoption.
       responses:
         "200":
           description: Personenliste
@@ -133,16 +134,24 @@ paths:
             application/json:
               schema:
                 type: array
-                items: { $ref: "#/components/schemas/Person" }
+                items: { $ref: "#/components/schemas/PersonView" }
         "401": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
     post:
       tags: [Personen]
       operationId: createPerson
-      summary: Eine Person anlegen
+      summary: Eine reine Antwortoption (Person ohne Bild) anlegen
+      description: |
+        Doppelte Namen (ohne Beachtung von Groß-/Kleinschreibung und Leerraum am Rand) ergeben 409.
+        Erlaubt in der Lobby und nach dem Auflösen oder Überspringen einer Runde (gilt ab der nächsten Runde);
+        während einer offenen Runde und nach Quizende 409.
       requestBody: { $ref: "#/components/requestBodies/Name" }
       responses:
-        "200": { $ref: "#/components/responses/Quiz" }
+        "200":
+          description: Quiz mit den neu angelegten Personen (`created`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PersonsAdded" }
         "401": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
   /quizzes/{quiz}/persons/bulk:
@@ -151,7 +160,12 @@ paths:
     post:
       tags: [Personen]
       operationId: importPersons
-      summary: Mehrere Personen atomar hinzufügen (insgesamt maximal 200)
+      summary: Mehrere reine Antwortoptionen idempotent hinzufügen (insgesamt maximal 200)
+      description: |
+        Bereits vorhandene Namen (auch doppelt in der Anfrage; ohne Beachtung von Groß-/Kleinschreibung und
+        Leerraum am Rand) werden übersprungen und unter `skipped` genannt, neue unter `created`.
+        Es gelten dieselben Regeln für laufende Quiz wie bei `POST …/persons`; eine Anfrage, die nur
+        vorhandene Namen enthält, ist immer erlaubt.
       requestBody:
         required: true
         content:
@@ -167,7 +181,11 @@ paths:
                   maxItems: 200
                   items: { type: string, minLength: 1, maxLength: 80 }
       responses:
-        "200": { $ref: "#/components/responses/Quiz" }
+        "200":
+          description: Quiz mit `created` und `skipped`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PersonsAdded" }
         "401": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
   /quizzes/{quiz}/persons/{person}:
@@ -183,7 +201,7 @@ paths:
           description: Person
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Person" }
+              schema: { $ref: "#/components/schemas/PersonView" }
         "401": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
     put:
@@ -198,7 +216,15 @@ paths:
     delete:
       tags: [Personen]
       operationId: deletePerson
-      summary: Nicht mehr einem Bild zugeordnete Person löschen
+      summary: Person löschen (mit Bildern nur mit with_images=1)
+      description: |
+        Nur in der Lobby. Hat die Person Bilder, antwortet der Server mit 409, außer `with_images=1`
+        bestätigt, dass Person und alle ihre Bilder gelöscht werden. Wer nur das Bild loswerden will,
+        löscht das Bild; die Person bleibt dann als Antwortoption bestehen.
+      parameters:
+        - in: query
+          name: with_images
+          schema: { type: string, enum: ["1"] }
       responses:
         "200": { $ref: "#/components/responses/Quiz" }
         "401": { $ref: "#/components/responses/Error" }
@@ -224,20 +250,32 @@ paths:
       tags: [Bilder]
       operationId: uploadImage
       summary: JPEG/PNG/WebP hochladen und bereinigen
-      description: Maximal 12 MiB und 30 Megapixel; wird auf höchstens 2000 Pixel verkleinert und ohne Metadaten neu kodiert.
+      description: |
+        Maximal 12 MiB und 30 Megapixel; wird auf höchstens 2000 Pixel verkleinert und ohne Metadaten neu kodiert.
+        Die Person wird entweder per `person_id` oder per `person_name` angegeben (genau eines). Ein vorhandener
+        Name (ohne Beachtung von Groß-/Kleinschreibung und Leerraum am Rand) verwendet die bestehende Person,
+        sonst wird sie neu angelegt. Das Bild wird ans Ende der Bildreihenfolge gehängt; eine Person kann mehrere
+        Bilder haben. Erlaubt in der Lobby und während eines laufenden Quiz (gilt ab der nächsten Runde);
+        eine dabei neu angelegte Person ist eine neue Antwortoption und daher erst nach dem Auflösen oder Überspringen
+        der offenen Runde möglich (sonst 409). Nach Quizende 409.
       requestBody:
         required: true
         content:
           multipart/form-data:
             schema:
               type: object
-              required: [file, person_id]
+              required: [file]
               properties:
                 file: { type: string, format: binary }
                 person_id: { $ref: "#/components/schemas/ID" }
+                person_name: { type: string, minLength: 1, maxLength: 80, description: "Alternative zu person_id" }
                 text: { type: string, maxLength: 2000 }
       responses:
-        "200": { $ref: "#/components/responses/Quiz" }
+        "200":
+          description: Quiz mit `image_id`, `person_id` und `person_created`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImageAdded" }
         "401": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
   /quizzes/{quiz}/images/order:
@@ -709,6 +747,36 @@ components:
             rounds:
               type: array
               items: { $ref: "#/components/schemas/Round" }
+    PersonView:
+      allOf:
+        - { $ref: "#/components/schemas/Person" }
+        - type: object
+          required: [image_count, has_image]
+          properties:
+            image_count: { type: integer, minimum: 0 }
+            has_image: { type: boolean, description: "false: reine Antwortoption" }
+    PersonsAdded:
+      allOf:
+        - { $ref: "#/components/schemas/Quiz" }
+        - type: object
+          required: [created, skipped]
+          properties:
+            created:
+              type: array
+              items: { $ref: "#/components/schemas/Person" }
+            skipped:
+              type: array
+              description: Bereits vorhandene Namen, die übersprungen wurden.
+              items: { type: string }
+    ImageAdded:
+      allOf:
+        - { $ref: "#/components/schemas/Quiz" }
+        - type: object
+          required: [image_id, person_id, person_created]
+          properties:
+            image_id: { $ref: "#/components/schemas/ID" }
+            person_id: { $ref: "#/components/schemas/ID" }
+            person_created: { type: boolean }
     Person:
       type: object
       required: [id, name, choice]

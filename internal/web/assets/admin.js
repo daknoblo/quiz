@@ -108,6 +108,13 @@
       return row;
     }));
   };
+  // Pictures can be added until the quiz is finished; new names only while no round is open.
+  const renderAdders = () => {
+    const finished = quiz.phase === "finished";
+    document.querySelectorAll("#add-image-person input, #add-image-person textarea, #add-image-person button").forEach((e) => { e.disabled = finished; });
+    document.querySelectorAll("#add-persons textarea, #add-persons button").forEach((e) => { e.disabled = finished || quiz.phase === "question"; });
+    document.querySelectorAll("[data-growth]").forEach((e) => { e.disabled = finished; });
+  };
   const renderAvailability = () => {
     const locked = quiz.phase !== "lobby";
     $("edit-bonus").disabled = locked;
@@ -116,15 +123,16 @@
     $("reset-quiz").disabled = !quiz.current_round;
     $("shuffle-content").disabled = locked || quiz.content_order.length < 2;
     $("save-stickers").disabled = locked;
-    document.querySelectorAll("#add-persons textarea, #add-persons button").forEach((e) => { e.disabled = locked; });
+    renderAdders();
     document.querySelectorAll("#image-list .photo-card").forEach((card, index) => {
       card.draggable = !locked;
-      card.querySelectorAll("input,textarea,button").forEach((e) => { e.disabled = locked; });
+      card.querySelectorAll("input:not([type=file]),textarea,button").forEach((e) => { e.disabled = locked; });
       card.querySelector("[data-order-up]").disabled = locked || index === 0;
       card.querySelector("[data-order-down]").disabled = locked || index === quiz.content_order.length - 1;
       card.querySelector("[data-drag-handle]").draggable = !locked;
     });
-    document.querySelectorAll("#names-only-list input, #names-only-list button").forEach((e) => { e.disabled = locked; });
+    document.querySelectorAll("#names-only-list input:not([type=file]), #names-only-list button").forEach((e) => { e.disabled = locked; });
+    renderAdders();
   };
   const stickerCount = (image) => image.sticker_count ?? image.stickers.length;
   const svgIcon = (shapes) => {
@@ -164,6 +172,7 @@
   const imageInput = (person) => {
     const upload = node("input");
     upload.type = "file"; upload.accept = "image/jpeg,image/png,image/webp";
+    upload.dataset.growth = "";
     upload.addEventListener("change", run(async () => {
       const file = upload.files[0];
       if (!file) return;
@@ -173,7 +182,7 @@
         const form = new FormData();
         form.append("file", file); form.append("person_id", person.id); form.append("text", "");
         await mutate(() => api(base + "/images", "POST", form));
-      } finally { upload.value = ""; upload.disabled = quiz.phase !== "lobby"; }
+      } finally { upload.value = ""; upload.disabled = quiz.phase === "finished"; }
     }));
     return upload;
   };
@@ -206,7 +215,7 @@
         if (!confirm(t(`„${name.value}“ entfernen? Die Person ist dann keine Antwortoption mehr.`, `Remove “${name.value}”? They will no longer be an answer option.`))) return;
         await mutate(() => api(base + `/persons/${person.id}`, "DELETE"));
       }, "danger"));
-      item.querySelectorAll("input,button").forEach((e) => { e.disabled = locked; });
+      item.querySelectorAll("input:not([type=file]),button").forEach((e) => { e.disabled = locked; });
       return item;
     }));
   };
@@ -221,7 +230,7 @@
     $("restart-round").disabled = !quiz.current_round;
     $("reset-quiz").disabled = quiz.rounds.length === 0;
     $("shuffle-content").disabled = locked || quiz.content_order.length < 2;
-    document.querySelectorAll("#add-persons textarea, #add-persons button").forEach((e) => { e.disabled = locked; });
+    renderAdders();
     $("image-list").replaceChildren(...quiz.content_order.map((id, index) => {
       const image = quiz.images.find((p) => p.id === id);
       const person = quiz.persons.find((p) => p.id === image.person_id);
@@ -279,7 +288,7 @@
           await mutate(() => api(base + `/images/${image.id}`, "DELETE"));
         }, "danger"));
       card.append(fields, actions);
-      card.querySelectorAll("input,textarea,select,button").forEach((e) => { e.disabled = locked; });
+      card.querySelectorAll("input:not([type=file]),textarea,select,button").forEach((e) => { e.disabled = locked; });
       up.disabled = locked || index === 0;
       down.disabled = locked || index === quiz.content_order.length - 1;
       card.addEventListener("dragstart", (event) => {
@@ -299,6 +308,7 @@
       card.addEventListener("dragend", () => { dragging = undefined; });
       return card;
     }));
+    $("person-suggestions").replaceChildren(...quiz.persons.map((person) => node("option", person.name)));
     renderNamesOnly();
     renderParticipants();
     renderAvailability();
@@ -339,6 +349,17 @@
     if (!confirm(t("Wirklich das Quiz mit ALLEN Bildern, Personen, Teilnehmern und Antworten löschen?", "Really delete this quiz and ALL pictures, people, participants and answers?"))) return;
     await flushSaves();
     await api(base + `?confirm=${qid}`, "DELETE"); location.assign("/admin");
+  }));
+  $("add-image-person")?.addEventListener("submit", run(async () => {
+    const file = $("new-image-file").files[0];
+    if (!file) return;
+    if (file.size > 12 * 1024 * 1024) throw new Error(t("Maximal 12 MiB pro Bild", "Maximum 12 MiB per image"));
+    const form = new FormData();
+    form.append("person_name", $("new-image-name").value.trim());
+    form.append("text", $("new-image-text").value);
+    form.append("file", file);
+    await mutate(() => api(base + "/images", "POST", form));
+    $("add-image-person").reset();
   }));
   $("add-persons")?.addEventListener("submit", run(async () => {
     await mutate(async () => {

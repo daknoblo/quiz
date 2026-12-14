@@ -91,8 +91,16 @@ func TestAdminPageSeparatesPeopleWithoutImage(t *testing.T) {
 	if !regexp.MustCompile(`<details[^>]*id="names-only"`).MatchString(page) {
 		t.Fatal("the answer-only section must be collapsible")
 	}
+	for _, want := range []string{`id="add-image-person"`, `id="new-image-name"`, `id="new-image-file"`, `id="new-image-text"`, `id="person-suggestions"`, `id="add-persons"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("admin page lacks %s", want)
+		}
+	}
+	if strings.Index(page, `id="add-image-person"`) > strings.Index(page, `id="image-list"`) || strings.Index(page, `id="add-persons"`) > strings.Index(page, `id="image-list"`) {
+		t.Error("both add forms belong above the picture list")
+	}
 	script := string(f.request(guest, "GET", "/assets/admin.js", nil, nil, 200))
-	for _, want := range []string{"quiz.content_order.map", "names-only-list", `form.append("person_id"`} {
+	for _, want := range []string{"quiz.content_order.map", "names-only-list", `form.append("person_id"`, `form.append("person_name"`} {
 		if !strings.Contains(script, want) {
 			t.Errorf("admin.js lacks %q", want)
 		}

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,6 +36,7 @@ type Manifest struct {
 	Title        string    `yaml:"title"`
 	Open         bool      `yaml:"open"`
 	Persons      []string  `yaml:"persons"`
+	ExtraNames   []string  `yaml:"extra_names"`
 	Images       []Picture `yaml:"images"`
 	PIN          string    `yaml:"pin"`
 	BonusSeconds *int      `yaml:"bonus_seconds"`
@@ -125,10 +127,11 @@ func readManifest(root *os.Root) (Manifest, error) {
 	}
 	seen := map[string]bool{}
 	people := []string{}
-	for _, name := range append(m.Persons, imageNames(m.Images)...) {
-		if !seen[name] {
-			seen[name] = true
-			people = append(people, name)
+	// persons and extra_names are both answer options; picture persons are added implicitly.
+	for _, name := range slices.Concat(m.Persons, m.ExtraNames, imageNames(m.Images)) {
+		if key := strings.ToLower(strings.TrimSpace(name)); !seen[key] {
+			seen[key] = true
+			people = append(people, strings.TrimSpace(name))
 		}
 	}
 	m.Persons = people
@@ -216,10 +219,6 @@ func Import(ctx context.Context, dir, baseURL, token string) (res Result, err er
 	if err != nil {
 		return Result{ID: id}, err
 	}
-	personIDs := map[string]string{}
-	for _, p := range q.Persons {
-		personIDs[p.Name] = p.ID
-	}
 	uploaded := []string{}
 	seenImages := map[string]bool{}
 	for _, picture := range m.Images {
@@ -237,7 +236,7 @@ func Import(ctx context.Context, dir, baseURL, token string) (res Result, err er
 		if partErr != nil {
 			return Result{ID: id}, partErr
 		}
-		if err := form.WriteField("person_id", personIDs[picture.Person]); err != nil {
+		if err := form.WriteField("person_name", picture.Person); err != nil {
 			return Result{ID: id}, err
 		}
 		if err := form.WriteField("text", picture.Text); err != nil {
