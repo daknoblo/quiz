@@ -83,14 +83,17 @@ kennt, sieht weder Titel noch Teilnehmerzahlen noch sonst etwas über ein Quiz.
 
 1. Oben rechts **Admin** öffnen und mit `QUIZ_ADMIN_PASSWORD` anmelden.
 2. Quiz anlegen und oben **Quiz-PIN** sowie **Bonus-Sekunden pro Bild** einstellen.
-   Personen zeilenweise hinzufügen: Sie erscheinen direkt als Einträge in
-   **Personen & Bildreihenfolge**. Dort je Person Bilder hochladen und Begleittext
-   ergänzen. JPEG, PNG und WebP, höchstens 12 MiB/30 Megapixel je Bild.
+   Personen zeilenweise hinzufügen: Personen ohne Bild stehen kompakt im
+   einklappbaren Bereich **„Weitere Namen – nur als Antwortoption“** unter der Liste
+   (umbenennen, entfernen oder ein Bild hochladen; mit Bild wandert die Person ans
+   Ende der Bildreihenfolge). **Personen & Bildreihenfolge** enthält nur Bilder:
+   Begleittext ergänzen, Sticker bearbeiten, weitere Bilder hochladen. JPEG, PNG und WebP, höchstens 12 MiB/30 Megapixel je Bild.
    Namen, Texte und Einstellungen werden nach kurzer Tipp-Pause bzw. beim Verlassen
    des Feldes automatisch gespeichert; Fehler und noch ausstehende Änderungen
    werden angezeigt. Vor dem Verlassen mit ungespeicherten Änderungen wird gewarnt.
-   Die gemeinsame Reihenfolge lässt sich ziehen, mit Pfeilen ändern oder vor dem
-   Start per **„Zufällig mischen“** bei jedem Klick neu mischen.
+   Die Bildreihenfolge lässt sich ziehen, mit Pfeilen ändern oder vor dem
+   Start per **„Zufällig mischen“** bei jedem Klick neu mischen. Im Spiel bleiben
+   alle Personen, auch ohne Bild, Antwortoptionen; Runden entstehen nur aus Bildern.
 3. Im Sticker-Editor Smileys auf Gesichter ziehen oder per Klick hinzufügen;
    mit Maus/Touch verschieben, per Regler vergrößern oder löschen. Großzügig
    abdecken: Nur der bedeckte Bereich ist verborgen. Die Vorschau im Editor ist
@@ -357,13 +360,16 @@ Unberechtigte Zugriffe auf Originale und Admin-Vorschaubilder liefern bewusst
 | Quiz | `GET/POST /quizzes`, `GET/PUT/DELETE /quizzes/{quiz}` |
 | Personen | `GET/POST …/persons`, `POST …/persons/bulk`, `GET/PUT/DELETE …/persons/{person}` |
 | Bilder | `GET/POST …/images` (Upload multipart), `GET/PUT/DELETE …/images/{image}`, `PUT …/images/order`; jedes Bild enthält `stickers` und die Anzahl `sticker_count` |
-| Gemeinsame Reihenfolge | `PUT …/content/order` (Bild-IDs und Personen ohne Bild), `POST …/content/shuffle` |
+| Bildreihenfolge | `PUT …/content/order` (gleichbedeutend mit `PUT …/images/order`; vollständige Liste der Bild-IDs, IDs von Personen ohne Bild werden ignoriert), `POST …/content/shuffle` (mischt nur Bilder, mindestens zwei) |
 | Teilen | `GET …/share` (Direktlink, Quiz-ID, PIN und fertiger Teilen-Text als `text`/`html`), `GET …/qr` (PNG des Direktlinks ohne PIN) |
 | Geschützte Admin-Bilder | `GET …/images/{image}/original` (ohne Sticker), `GET …/images/{image}/thumbnail` (Vorschau **mit** Stickern) |
 | Sticker | `GET/POST/PUT …/images/{image}/stickers`, `GET/PUT/DELETE …/stickers/{sticker}` |
 | Moderation | `POST …/control/{start\|next\|reveal\|skip\|stop\|restart\|reset\|reveal-result}` |
 | Ergebnisse/Teilnahme | `GET …/results`, `GET …/results/{participant}`, `GET …/participants`, `DELETE …/participants/{participant}` |
 
+`content_order` enthält ausschließlich Bild-IDs in Spielreihenfolge; Personen ohne
+Bild sind reine Antwortoptionen (`persons`). Beim Start bereinigt eine Migration
+alte Quizze (Personen-IDs fallen heraus, die Reihenfolge der Bilder bleibt).
 `PUT` auf Metadaten enthält Person-ID und Text; Quiz-Metadaten erlauben einzelne
 Felder `title`, `open` (Beitritt geöffnet), `pin` (genau vier Ziffern) und
 `bonus_seconds` (1–600). Jede Quiz-Antwort enthält zusätzlich die kurze `short_id`

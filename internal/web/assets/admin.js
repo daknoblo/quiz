@@ -124,6 +124,7 @@
       card.querySelector("[data-order-down]").disabled = locked || index === quiz.content_order.length - 1;
       card.querySelector("[data-drag-handle]").draggable = !locked;
     });
+    document.querySelectorAll("#names-only-list input, #names-only-list button").forEach((e) => { e.disabled = locked; });
   };
   const stickerCount = (image) => image.sticker_count ?? image.stickers.length;
   const svgIcon = (shapes) => {
@@ -160,6 +161,55 @@
     $("filter-uncovered").disabled = quiz.images.length === 0;
     document.querySelectorAll("#image-list .photo-card").forEach((card) => { card.hidden = only && card.dataset.coverage !== "bare"; });
   };
+  const imageInput = (person) => {
+    const upload = node("input");
+    upload.type = "file"; upload.accept = "image/jpeg,image/png,image/webp";
+    upload.addEventListener("change", run(async () => {
+      const file = upload.files[0];
+      if (!file) return;
+      if (file.size > 12 * 1024 * 1024) throw new Error(t("Maximal 12 MiB pro Bild", "Maximum 12 MiB per image"));
+      upload.disabled = true;
+      try {
+        const form = new FormData();
+        form.append("file", file); form.append("person_id", person.id); form.append("text", "");
+        await mutate(() => api(base + "/images", "POST", form));
+      } finally { upload.value = ""; upload.disabled = quiz.phase !== "lobby"; }
+    }));
+    return upload;
+  };
+  const personNameInput = (person, className) => {
+    const name = node("input", undefined, className);
+    name.value = person.name;
+    name.maxLength = 80; name.required = true;
+    name.dataset.personName = person.id;
+    name.setAttribute("aria-label", t("Personenname", "Person name"));
+    bindSave(name, "person:" + person.id, async () => {
+      quiz = await api(base + `/persons/${person.id}`, "PUT", { name: name.value.trim() });
+      document.querySelectorAll(`[data-person-name="${person.id}"]`).forEach((input) => { if (input !== document.activeElement) input.value = name.value.trim(); });
+    });
+    return name;
+  };
+  const renderNamesOnly = () => {
+    const locked = quiz.phase !== "lobby";
+    const withImage = new Set(quiz.images.map((image) => image.person_id));
+    const bare = quiz.persons.filter((person) => !withImage.has(person.id));
+    $("names-only").hidden = bare.length === 0;
+    $("names-only-title").textContent = t(`Weitere Namen – nur als Antwortoption (${bare.length})`, `More names – answer option only (${bare.length})`);
+    $("names-only-list").replaceChildren(...bare.map((person) => {
+      const item = node("li", undefined, "name-chip");
+      item.dataset.person = person.id;
+      const pick = node("label", undefined, "button secondary file-button");
+      pick.append(node("span", t("Bild hochladen", "Upload picture")), imageInput(person));
+      pick.querySelector("input").classList.add("visually-hidden");
+      const name = personNameInput(person, "chip-name");
+      item.append(name, pick, button(t("Entfernen", "Remove"), async () => {
+        if (!confirm(t(`„${name.value}“ entfernen? Die Person ist dann keine Antwortoption mehr.`, `Remove “${name.value}”? They will no longer be an answer option.`))) return;
+        await mutate(() => api(base + `/persons/${person.id}`, "DELETE"));
+      }, "danger"));
+      item.querySelectorAll("input,button").forEach((e) => { e.disabled = locked; });
+      return item;
+    }));
+  };
   const render = () => {
     const locked = quiz.phase !== "lobby";
     $("edit-title").value = quiz.title;
@@ -174,59 +224,34 @@
     document.querySelectorAll("#add-persons textarea, #add-persons button").forEach((e) => { e.disabled = locked; });
     $("image-list").replaceChildren(...quiz.content_order.map((id, index) => {
       const image = quiz.images.find((p) => p.id === id);
-      const person = quiz.persons.find((p) => p.id === (image ? image.person_id : id));
+      const person = quiz.persons.find((p) => p.id === image.person_id);
       const card = node("article", undefined, "card photo-card");
       card.draggable = !locked;
       card.dataset.entry = id;
       const fields = node("div", undefined, "field-group");
-      const name = node("input", undefined, "content-name");
-      name.value = person.name;
-      name.maxLength = 80; name.required = true;
-      name.dataset.personName = person.id;
-      name.setAttribute("aria-label", t("Personenname", "Person name"));
-      bindSave(name, "person:" + person.id, async () => {
-        quiz = await api(base + `/persons/${person.id}`, "PUT", { name: name.value.trim() });
-        document.querySelectorAll(`[data-person-name="${person.id}"]`).forEach((input) => { if (input !== document.activeElement) input.value = name.value.trim(); });
-      });
-      fields.append(node("h3", `${index + 1}. ${t("Eintrag", "Entry")}`), name);
-      if (image) {
-        card.dataset.coverage = stickerCount(image) ? "covered" : "bare";
-        const thumb = node("img");
-        thumb.src = base + `/images/${image.id}/thumbnail`;
-        thumb.alt = t("Admin-Vorschau (mit Stickern)", "Admin preview (with stickers)");
-        thumb.loading = "lazy";
-        const preview = node("div", undefined, "thumb-wrap");
-        preview.append(thumb, coverageBadge(image));
-        const text = node("textarea");
-        text.value = image.text;
-        text.maxLength = 2000;
-        text.rows = 3;
-        text.setAttribute("aria-label", t("Begleittext", "Companion text"));
-        const warning = node("p", t("Achtung: Text enthält die Lösung!", "Warning: text contains the solution!"), "warning");
-        const warn = () => { warning.hidden = !nameWarning(text.value, quiz.persons.find((p) => p.id === person.id)); };
-        text.addEventListener("input", warn);
-        name.addEventListener("input", () => { warning.hidden = !nameWarning(text.value, { name: name.value }); });
-        warn();
-        bindSave(text, "image:" + image.id, async () => { quiz = await api(base + `/images/${image.id}`, "PUT", { person_id: person.id, text: text.value }); });
-        fields.append(preview, node("label", t("Begleittext (automatisch gespeichert)", "Caption (saved automatically)")), text, warning);
-      } else {
-        fields.append(node("div", t("Noch kein Bild – unten hochladen", "No picture yet – upload below"), "empty-picture"));
-      }
-      const uploadLabel = node("label", image ? t("Zusätzliches Bild für diese Person", "Additional picture for this person") : t("Bild für diese Person hochladen", "Upload this person's picture"), "upload-label");
-      const upload = node("input");
-      upload.type = "file"; upload.accept = "image/jpeg,image/png,image/webp";
-      upload.addEventListener("change", run(async () => {
-        const file = upload.files[0];
-        if (!file) return;
-        if (file.size > 12 * 1024 * 1024) throw new Error(t("Maximal 12 MiB pro Bild", "Maximum 12 MiB per image"));
-        upload.disabled = true;
-        try {
-          const form = new FormData();
-          form.append("file", file); form.append("person_id", person.id); form.append("text", "");
-          await mutate(() => api(base + "/images", "POST", form));
-        } finally { upload.value = ""; upload.disabled = quiz.phase !== "lobby"; }
-      }));
-      uploadLabel.append(upload);
+      const name = personNameInput(person, "content-name");
+      fields.append(node("h3", `${index + 1}. ${t("Bild", "Picture")}`), name);
+      card.dataset.coverage = stickerCount(image) ? "covered" : "bare";
+      const thumb = node("img");
+      thumb.src = base + `/images/${image.id}/thumbnail`;
+      thumb.alt = t("Admin-Vorschau (mit Stickern)", "Admin preview (with stickers)");
+      thumb.loading = "lazy";
+      const preview = node("div", undefined, "thumb-wrap");
+      preview.append(thumb, coverageBadge(image));
+      const text = node("textarea");
+      text.value = image.text;
+      text.maxLength = 2000;
+      text.rows = 3;
+      text.setAttribute("aria-label", t("Begleittext", "Companion text"));
+      const warning = node("p", t("Achtung: Text enthält die Lösung!", "Warning: text contains the solution!"), "warning");
+      const warn = () => { warning.hidden = !nameWarning(text.value, quiz.persons.find((p) => p.id === person.id)); };
+      text.addEventListener("input", warn);
+      name.addEventListener("input", () => { warning.hidden = !nameWarning(text.value, { name: name.value }); });
+      warn();
+      bindSave(text, "image:" + image.id, async () => { quiz = await api(base + `/images/${image.id}`, "PUT", { person_id: person.id, text: text.value }); });
+      fields.append(preview, node("label", t("Begleittext (automatisch gespeichert)", "Caption (saved automatically)")), text, warning);
+      const uploadLabel = node("label", t("Zusätzliches Bild für diese Person", "Additional picture for this person"), "upload-label");
+      uploadLabel.append(imageInput(person));
       fields.append(uploadLabel);
       const actions = node("div", undefined, "row");
       const up = button("↑", async () => {
@@ -248,18 +273,11 @@
       handle.dataset.dragHandle = "";
       handle.title = t("Zum Verschieben ziehen", "Drag to reorder");
       actions.append(handle, up, down);
-      if (image) {
-        actions.append(button(t("Sticker bearbeiten", "Edit stickers"), () => openEditor(image)),
+      actions.append(button(t("Sticker bearbeiten", "Edit stickers"), () => openEditor(image)),
         button(t("Bild entfernen", "Remove picture"), async () => {
           if (!confirm(t("Bild endgültig löschen?", "Permanently delete picture?"))) return;
           await mutate(() => api(base + `/images/${image.id}`, "DELETE"));
         }, "danger"));
-      } else {
-        actions.append(button(t("Person löschen", "Delete person"), async () => {
-          if (!confirm(t("Person löschen?", "Delete person?"))) return;
-          await mutate(() => api(base + `/persons/${person.id}`, "DELETE"));
-        }, "danger"));
-      }
       card.append(fields, actions);
       card.querySelectorAll("input,textarea,select,button").forEach((e) => { e.disabled = locked; });
       up.disabled = locked || index === 0;
@@ -281,6 +299,7 @@
       card.addEventListener("dragend", () => { dragging = undefined; });
       return card;
     }));
+    renderNamesOnly();
     renderParticipants();
     renderAvailability();
     renderCoverage();

@@ -303,11 +303,16 @@ templ Admin(lang, qid string) {
 					<button>{ tr(lang, "Personen hinzufügen", "Add people") }</button>
 				</form>
 				<p id="autosave-status" class="muted" role="status">{ tr(lang, "Namen und Begleittexte werden automatisch gespeichert. Bilder ziehen oder Pfeile verwenden.", "Names and captions are saved automatically. Drag pictures or use the arrows.") }</p>
+				<p class="muted">{ tr(lang, "Reihenfolge, Pfeile und Mischen gelten nur für Bilder. Personen ohne Bild stehen unten als Antwortoption und kommen nach dem Hochladen eines Bildes ans Ende der Reihenfolge.", "Order, arrows and shuffle only apply to pictures. People without a picture are listed below as answer options and move to the end of the order once a picture is uploaded.") }</p>
 				<div class="coverage-bar">
 					<p id="coverage-summary" class="coverage-summary" role="status"></p>
 					<label class="coverage-filter"><input id="filter-uncovered" type="checkbox" disabled/>{ tr(lang, "Nur Bilder ohne Abdeckung zeigen", "Show only pictures without coverage") }</label>
 				</div>
 				<div id="image-list" class="grid"></div>
+				<details id="names-only" class="names-only" open hidden>
+					<summary id="names-only-title"></summary>
+					<ul id="names-only-list" class="names-list"></ul>
+				</details>
 			</section>
 			<dialog id="sticker-dialog">
 				<div class="row spread editor-header"><h2>{ tr(lang, "Sticker-Editor · Original (nur Admin)", "Sticker editor · original (admin only)") }</h2><button id="close-editor" class="secondary">{ tr(lang, "Schließen", "Close") }</button></div>

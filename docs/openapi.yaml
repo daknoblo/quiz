@@ -459,7 +459,8 @@ paths:
     put:
       tags: [Bilder]
       operationId: reorderContent
-      summary: Gemeinsame Reihenfolge von Bildern und Personen ohne Bild setzen
+      summary: Bildreihenfolge setzen (wie PUT images/order)
+      description: Vollständige Liste aller Bild-IDs. IDs von Personen ohne Bild werden ignoriert (Kompatibilität zur früheren gemeinsamen Reihenfolge).
       requestBody:
         required: true
         content:
@@ -483,7 +484,7 @@ paths:
     post:
       tags: [Bilder]
       operationId: shuffleContent
-      summary: Mindestens zwei Einträge zufällig in eine andere Reihenfolge bringen
+      summary: Mindestens zwei Bilder zufällig in eine andere Reihenfolge bringen
       responses:
         "200": { $ref: "#/components/responses/Quiz" }
         "401": { $ref: "#/components/responses/Error" }
@@ -684,7 +685,7 @@ components:
         bonus_seconds: { type: integer, minimum: 1, maximum: 600 }
         content_order:
           type: array
-          description: Bild-IDs und IDs von Personen ohne Bild in Anzeige-/Spielreihenfolge.
+          description: Ausschließlich Bild-IDs in Anzeige-/Spielreihenfolge. Personen ohne Bild sind nur Antwortoptionen und nicht enthalten.
           items: { $ref: "#/components/schemas/ID" }
         revealed_results:
           type: array

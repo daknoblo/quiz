@@ -45,22 +45,18 @@ func (q *Quiz) defaults() {
 	q.syncContent()
 }
 
+// syncContent keeps ContentOrder a permutation of the image IDs. People without an
+// image are only answer options and never part of the order; IDs left over from
+// the former shared order are dropped while the images keep their relative order.
 func (q *Quiz) syncContent() {
-	available := map[string]bool{}
-	assigned := map[string]bool{}
 	sort.SliceStable(q.Images, func(i, j int) bool { return q.Images[i].Order < q.Images[j].Order })
-	fallback := make([]string, 0, len(q.Images)+len(q.Persons))
+	available := make(map[string]bool, len(q.Images))
+	fallback := make([]string, 0, len(q.Images))
 	for _, p := range q.Images {
-		available[p.ID], assigned[p.PersonID] = true, true
+		available[p.ID] = true
 		fallback = append(fallback, p.ID)
 	}
-	for _, p := range q.Persons {
-		if !assigned[p.ID] {
-			available[p.ID] = true
-			fallback = append(fallback, p.ID)
-		}
-	}
-	order := make([]string, 0, len(available))
+	order := make([]string, 0, len(q.Images))
 	for _, id := range append(slices.Clone(q.ContentOrder), fallback...) {
 		if available[id] {
 			order = append(order, id)
@@ -68,14 +64,22 @@ func (q *Quiz) syncContent() {
 		}
 	}
 	q.ContentOrder = order
-	index := 0
-	for _, id := range order {
-		if p := q.photo(id); p != nil {
-			p.Order = index
-			index++
-		}
+	for index, id := range order {
+		q.photo(id).Order = index
 	}
 	sort.SliceStable(q.Images, func(i, j int) bool { return q.Images[i].Order < q.Images[j].Order })
+}
+
+// withoutImage lists the people no picture is assigned to.
+func (q *Quiz) withoutImage() map[string]bool {
+	result := make(map[string]bool, len(q.Persons))
+	for _, person := range q.Persons {
+		result[person.ID] = true
+	}
+	for _, p := range q.Images {
+		delete(result, p.PersonID)
+	}
+	return result
 }
 
 func (s *Store) migrateSettings() error {
@@ -123,7 +127,7 @@ func (s *Store) migrateSettings() error {
 
 func randomizeOrder(ids []string) error {
 	if len(ids) < 2 {
-		return problem(409, "Mindestens zwei Einträge zum Mischen / need at least two entries")
+		return problem(409, "Mindestens zwei Bilder zum Mischen / need at least two images")
 	}
 	before := slices.Clone(ids)
 	for {
@@ -139,4 +143,27 @@ func randomizeOrder(ids []string) error {
 			return nil
 		}
 	}
+}
+
+// migrateContentOrder removes people without an image from the stored order.
+func (s *Store) migrateContentOrder() error {
+	var count int
+	if err := s.db.QueryRow("SELECT count(*) FROM schema_version WHERE version=4").Scan(&count); err != nil || count != 0 {
+		return err
+	}
+	quizzes, err := s.List()
+	if err != nil {
+		return err
+	}
+	for _, meta := range quizzes {
+		q, err := s.Get(meta.ID)
+		if err != nil {
+			return err
+		}
+		if err := s.Save(q); err != nil {
+			return err
+		}
+	}
+	_, err = s.db.Exec("INSERT INTO schema_version VALUES (4)")
+	return err
 }

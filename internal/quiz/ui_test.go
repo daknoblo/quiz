@@ -78,3 +78,26 @@ func TestShareDialogOffersTileAndStaysCSPStrict(t *testing.T) {
 		t.Fatal("the tile must not reference external resources")
 	}
 }
+
+func TestAdminPageSeparatesPeopleWithoutImage(t *testing.T) {
+	f := newFixture(t)
+	guest := testClient(t)
+	page := string(f.request(guest, "GET", "/admin/quizzes/"+f.quiz.ID, nil, nil, 200))
+	order := strings.Index(page, `id="image-list"`)
+	names := strings.Index(page, `id="names-only"`)
+	if order < 0 || names < order || !strings.Contains(page, `id="names-only-title"`) || !strings.Contains(page, `id="names-only-list"`) {
+		t.Fatal("the answer-only names must follow the picture order in their own section")
+	}
+	if !regexp.MustCompile(`<details[^>]*id="names-only"`).MatchString(page) {
+		t.Fatal("the answer-only section must be collapsible")
+	}
+	script := string(f.request(guest, "GET", "/assets/admin.js", nil, nil, 200))
+	for _, want := range []string{"quiz.content_order.map", "names-only-list", `form.append("person_id"`} {
+		if !strings.Contains(script, want) {
+			t.Errorf("admin.js lacks %q", want)
+		}
+	}
+	if strings.Contains(script, "image ? image.person_id : id") {
+		t.Fatal("the order list must not contain entries without picture")
+	}
+}
