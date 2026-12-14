@@ -3,7 +3,7 @@
 Ein moderiertes Bilderrätsel fürs Team: alte Fotos erkennen, gemeinsam tippen und
 am Ende die Rangliste feiern. Bis zu **30 Teilnehmer je Quiz**, ohne Konto.
 Deutsch und Englisch, Desktop und Mobilgeräte; keine CDNs oder externen Schriften.
-Go 1.27.4, templ, SQLite ohne CGO, Vanilla JavaScript.
+Go 1.27.5, templ, SQLite ohne CGO, Vanilla JavaScript.
 
 ## Lokal mit Docker Compose starten
 
@@ -431,7 +431,7 @@ nicht; ein Rollback sollte deshalb zusammen mit der passenden Datensicherung erf
 
 ## Entwicklung und Auslieferung
 
-Go **1.27.4**, Docker und optional `golangci-lint` verwenden:
+Go **1.27.5**, Docker und optional `golangci-lint` verwenden:
 
 ```sh
 make generate  # templ v0.3.1100; generierte *_templ.go werden eingecheckt
