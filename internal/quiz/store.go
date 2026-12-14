@@ -68,6 +68,10 @@ func OpenStore(dir string) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("migrate short quiz IDs: %w", err)
 	}
+	if err := store.migrateContentOrder(); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("migrate content order: %w", err)
+	}
 	return store, nil
 }
 

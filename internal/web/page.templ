@@ -294,20 +294,39 @@ templ Admin(lang, qid string) {
 				</div>
 				<details class="participant-tools"><summary>{ tr(lang, "Teilnehmer zurücksetzen", "Reset participants") } · <span id="participant-count">0</span></summary><p class="muted">{ tr(lang, "Entfernen löscht alle Antworten und Punkte dieser Person und gibt den Namen frei.", "Removing a participant deletes their answers and score and releases their name.") }</p><div id="participant-list"></div></details>
 			</section>
-			<p id="content-lock" class="notice" hidden>{ tr(lang, "Quiz gestartet: Personen, Bilder und Sticker sind eingefroren.", "Quiz started: people, images and stickers are locked.") }</p>
+			<p id="content-lock" class="notice" hidden>{ tr(lang, "Quiz gestartet: Umbenennen, Entfernen, Sortieren und Sticker sind gesperrt. Neue Bilder und Antwortoptionen können ergänzt werden und gelten ab der nächsten Runde; neue Namen erst, wenn die laufende Runde aufgelöst oder übersprungen ist.", "Quiz started: renaming, removing, reordering and stickers are locked. New pictures and answer options can be added and apply from the next round; new names only once the current round is resolved or skipped.") }</p>
 			<section class="card">
 				<div class="row spread"><h2>{ tr(lang, "Personen & Bildreihenfolge", "People & picture order") }</h2><button id="shuffle-content" class="secondary">{ tr(lang, "Zufällig mischen", "Shuffle") }</button></div>
-				<form id="add-persons">
-					<label for="person-names">{ tr(lang, "Eine Person pro Zeile (max. 200)", "One person per line (max. 200)") }</label>
-					<textarea id="person-names" rows="3" required></textarea>
-					<button>{ tr(lang, "Personen hinzufügen", "Add people") }</button>
-				</form>
+				<div class="add-forms">
+					<form id="add-image-person" class="add-form">
+						<h3>{ tr(lang, "Person mit Bild hinzufügen", "Add person with picture") }</h3>
+						<label for="new-image-name">{ tr(lang, "Name (neu oder bestehende Person)", "Name (new or existing person)") }</label>
+						<input id="new-image-name" list="person-suggestions" maxlength="80" autocomplete="off" required/>
+						<datalist id="person-suggestions"></datalist>
+						<label for="new-image-file">{ tr(lang, "Bild (JPEG, PNG oder WebP)", "Picture (JPEG, PNG or WebP)") }</label>
+						<input id="new-image-file" type="file" accept="image/jpeg,image/png,image/webp" required/>
+						<label for="new-image-text">{ tr(lang, "Begleittext (optional)", "Caption (optional)") }</label>
+						<textarea id="new-image-text" rows="2" maxlength="2000"></textarea>
+						<button>{ tr(lang, "Person mit Bild hinzufügen", "Add person with picture") }</button>
+					</form>
+					<form id="add-persons" class="add-form">
+						<h3>{ tr(lang, "Namen nur als Antwortoption hinzufügen", "Add names as answer options only") }</h3>
+						<label for="person-names">{ tr(lang, "Eine Person pro Zeile (max. 200)", "One person per line (max. 200)") }</label>
+						<textarea id="person-names" rows="4" required></textarea>
+						<button>{ tr(lang, "Namen hinzufügen", "Add names") }</button>
+					</form>
+				</div>
 				<p id="autosave-status" class="muted" role="status">{ tr(lang, "Namen und Begleittexte werden automatisch gespeichert. Bilder ziehen oder Pfeile verwenden.", "Names and captions are saved automatically. Drag pictures or use the arrows.") }</p>
+				<p class="muted">{ tr(lang, "Reihenfolge, Pfeile und Mischen gelten nur für Bilder. Personen ohne Bild stehen unten als Antwortoption und kommen nach dem Hochladen eines Bildes ans Ende der Reihenfolge.", "Order, arrows and shuffle only apply to pictures. People without a picture are listed below as answer options and move to the end of the order once a picture is uploaded.") }</p>
 				<div class="coverage-bar">
 					<p id="coverage-summary" class="coverage-summary" role="status"></p>
 					<label class="coverage-filter"><input id="filter-uncovered" type="checkbox" disabled/>{ tr(lang, "Nur Bilder ohne Abdeckung zeigen", "Show only pictures without coverage") }</label>
 				</div>
 				<div id="image-list" class="grid"></div>
+				<details id="names-only" class="names-only" open hidden>
+					<summary id="names-only-title"></summary>
+					<ul id="names-only-list" class="names-list"></ul>
+				</details>
 			</section>
 			<dialog id="sticker-dialog">
 				<div class="row spread editor-header"><h2>{ tr(lang, "Sticker-Editor · Original (nur Admin)", "Sticker editor · original (admin only)") }</h2><button id="close-editor" class="secondary">{ tr(lang, "Schließen", "Close") }</button></div>

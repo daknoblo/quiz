@@ -40,7 +40,7 @@ func (s *Server) manageRoutes() http.Handler {
 	m.HandleFunc("GET /quizzes/{quiz}/images/{image}", s.endpoint(s.getImage))
 	m.HandleFunc("POST /quizzes/{quiz}/images", s.endpoint(s.addImage))
 	m.HandleFunc("PUT /quizzes/{quiz}/images/order", s.endpoint(s.orderImages))
-	m.HandleFunc("PUT /quizzes/{quiz}/content/order", s.endpoint(s.orderContent))
+	m.HandleFunc("PUT /quizzes/{quiz}/content/order", s.endpoint(s.orderImages))
 	m.HandleFunc("POST /quizzes/{quiz}/content/shuffle", s.endpoint(s.shuffleContent))
 	m.HandleFunc("PUT /quizzes/{quiz}/images/{image}", s.endpoint(s.updateImage))
 	m.HandleFunc("DELETE /quizzes/{quiz}/images/{image}", s.endpoint(s.deleteImage))
@@ -63,6 +63,8 @@ func (s *Server) manageRoutes() http.Handler {
 type mutation struct {
 	q                 *Quiz
 	created, obsolete []string
+	// respond replaces the plain quiz response; it runs after the quiz was saved.
+	respond func() any
 }
 
 func (s *Server) change(w http.ResponseWriter, r *http.Request, editing bool, fn func(*mutation) error) error {
@@ -94,8 +96,28 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request, editing bool, fn
 	if err := s.removeFiles(q.ID, m.obsolete); err != nil {
 		return err
 	}
+	if m.respond != nil {
+		s.json(w, 200, m.respond())
+		return nil
+	}
 	s.json(w, 200, q)
 	return nil
+}
+
+// checkGrowth decides whether images or answer options may be added now. In the
+// lobby and between rounds the addition only affects later rounds; while a round
+// is open, new answer options would change that round and are refused.
+func (q *Quiz) checkGrowth(newOption bool) error {
+	switch q.Phase {
+	case "lobby", "revealed", "skipped":
+		return nil
+	case "question":
+		if newOption {
+			return problem(409, "Neue Antwortoptionen erst nach Auflösen oder Überspringen der laufenden Runde / new answer options only after the current round is resolved or skipped")
+		}
+		return nil
+	}
+	return problem(409, "Quiz beendet, nichts mehr hinzufügbar / quiz finished, nothing can be added")
 }
 
 func updateWarnings(q *Quiz) {
@@ -225,10 +247,29 @@ func (s *Server) deleteQuiz(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// PersonView adds the derived picture count, so clients see who is an answer option only.
+type PersonView struct {
+	Person
+	ImageCount int  `json:"image_count"`
+	HasImage   bool `json:"has_image"`
+}
+
+func (q *Quiz) personViews() []PersonView {
+	counts := map[string]int{}
+	for _, p := range q.Images {
+		counts[p.PersonID]++
+	}
+	views := make([]PersonView, 0, len(q.Persons))
+	for _, p := range q.Persons {
+		views = append(views, PersonView{Person: p, ImageCount: counts[p.ID], HasImage: counts[p.ID] > 0})
+	}
+	return views
+}
+
 func (s *Server) listPersons(w http.ResponseWriter, r *http.Request) error {
 	q, err := s.store.Get(r.PathValue("quiz"))
 	if err == nil {
-		s.json(w, 200, q.Persons)
+		s.json(w, 200, q.personViews())
 	}
 	return err
 }
@@ -238,11 +279,28 @@ func (s *Server) getPerson(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	p := q.person(r.PathValue("person"))
-	if p == nil {
-		return problem(404, "Person nicht gefunden / person not found")
+	for _, view := range q.personViews() {
+		if view.ID == r.PathValue("person") {
+			s.json(w, 200, view)
+			return nil
+		}
 	}
-	s.json(w, 200, p)
+	return problem(404, "Person nicht gefunden / person not found")
+}
+
+// personsAdded is the quiz plus what a persons request created or skipped.
+type personsAdded struct {
+	*Quiz
+	Created []Person `json:"created"`
+	Skipped []string `json:"skipped"`
+}
+
+func (q *Quiz) personByName(name string) *Person {
+	for i := range q.Persons {
+		if nameKey(q.Persons[i].Name) == nameKey(name) {
+			return &q.Persons[i]
+		}
+	}
 	return nil
 }
 
@@ -258,21 +316,38 @@ func (s *Server) addPersons(w http.ResponseWriter, r *http.Request) error {
 	if body.Name != "" {
 		names = append(names, body.Name)
 	}
-	return s.change(w, r, true, func(m *mutation) error {
-		if len(names) == 0 || len(m.q.Persons)+len(names) > 200 {
+	bulk := strings.HasSuffix(r.URL.Path, "/bulk")
+	return s.change(w, r, false, func(m *mutation) error {
+		if len(names) == 0 || len(names) > 200 {
 			return problem(400, "1–200 Personen erforderlich / need 1–200 persons")
 		}
+		result := &personsAdded{Quiz: m.q, Created: []Person{}, Skipped: []string{}}
+		var added []Person
 		for _, name := range names {
+			name = strings.TrimSpace(name)
 			if !validName(name, 80) {
 				return problem(400, "Ungültiger Personenname / invalid person name")
 			}
-			for _, old := range m.q.Persons {
-				if nameKey(old.Name) == nameKey(name) {
+			if m.q.personByName(name) != nil || slices.ContainsFunc(added, func(p Person) bool { return nameKey(p.Name) == nameKey(name) }) {
+				if !bulk {
 					return problem(409, "Personenname bereits vorhanden / duplicate person name")
 				}
+				result.Skipped = append(result.Skipped, name)
+				continue
 			}
-			m.q.Persons = append(m.q.Persons, Person{ID: newID(), Choice: newID(), Name: name})
+			added = append(added, Person{ID: newID(), Choice: newID(), Name: name})
 		}
+		if len(added) > 0 {
+			if len(m.q.Persons)+len(added) > 200 {
+				return problem(400, "Maximal 200 Personen / maximum 200 persons")
+			}
+			if err := m.q.checkGrowth(true); err != nil {
+				return err
+			}
+		}
+		m.q.Persons = append(m.q.Persons, added...)
+		result.Created = append(result.Created, added...)
+		m.respond = func() any { return result }
 		return nil
 	})
 }
@@ -308,14 +383,34 @@ func (s *Server) deletePerson(w http.ResponseWriter, r *http.Request) error {
 		if m.q.person(id) == nil {
 			return problem(404, "Person nicht gefunden / person not found")
 		}
-		for _, p := range m.q.Images {
-			if p.PersonID == id {
-				return problem(409, "Person ist einem Bild zugeordnet / person still assigned to image")
+		if len(m.q.imagesOf(id)) > 0 {
+			if r.URL.Query().Get("with_images") != "1" {
+				return problem(409, "Person hat Bilder; zum Löschen von Person und Bildern ?with_images=1 angeben, zum Behalten nur die Bilder löschen / person has pictures; confirm with ?with_images=1 to delete the person and their pictures, or delete just the pictures")
 			}
+			m.dropImages(func(p Photo) bool { return p.PersonID == id })
 		}
 		m.q.Persons = slices.DeleteFunc(m.q.Persons, func(p Person) bool { return p.ID == id })
 		return nil
 	})
+}
+
+func (q *Quiz) imagesOf(person string) []Photo {
+	return slices.DeleteFunc(slices.Clone(q.Images), func(p Photo) bool { return p.PersonID != person })
+}
+
+// dropImages removes matching images with their files and keeps the order gapless.
+func (m *mutation) dropImages(match func(Photo) bool) {
+	for _, p := range m.q.Images {
+		if match(p) {
+			m.obsolete = append(m.obsolete, p.Original, p.Rendered, p.Thumb)
+			m.q.ContentOrder = slices.DeleteFunc(m.q.ContentOrder, func(id string) bool { return id == p.ID })
+		}
+	}
+	m.q.Images = slices.DeleteFunc(m.q.Images, match)
+	sort.Slice(m.q.Images, func(i, j int) bool { return m.q.Images[i].Order < m.q.Images[j].Order })
+	for i := range m.q.Images {
+		m.q.Images[i].Order = i
+	}
 }
 
 func (s *Server) listImages(w http.ResponseWriter, r *http.Request) error {
@@ -343,6 +438,14 @@ func (s *Server) getImage(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// imageAdded is the quiz plus the new picture and the person it belongs to.
+type imageAdded struct {
+	*Quiz
+	ImageID       string `json:"image_id"`
+	PersonID      string `json:"person_id"`
+	PersonCreated bool   `json:"person_created"`
+}
+
 func (s *Server) addImage(w http.ResponseWriter, r *http.Request) error {
 	if err := r.ParseMultipartForm(MaxUpload + (1 << 20)); err != nil {
 		return problem(413, "Upload zu groß oder ungültig / invalid or oversized upload")
@@ -354,13 +457,28 @@ func (s *Server) addImage(w http.ResponseWriter, r *http.Request) error {
 			}
 		}()
 	}
-	return s.change(w, r, true, func(m *mutation) error {
-		if len(m.q.Images) >= 200 {
-			return problem(400, "Maximal 200 Bilder / maximum 200 images")
+	return s.change(w, r, false, func(m *mutation) error {
+		personID, name, text := r.FormValue("person_id"), strings.TrimSpace(r.FormValue("person_name")), r.FormValue("text")
+		if (personID == "") == (name == "") || utf8.RuneCountInString(text) > 2000 {
+			return problem(400, "Genau eines von person_id oder person_name sowie gültiger Text erforderlich / exactly one of person_id or person_name and a valid text required")
 		}
-		person, text := r.FormValue("person_id"), r.FormValue("text")
-		if m.q.person(person) == nil || utf8.RuneCountInString(text) > 2000 {
-			return problem(400, "Person oder Text ungültig / invalid person or text")
+		created := false
+		if name != "" {
+			if existing := m.q.personByName(name); existing != nil {
+				personID = existing.ID
+			} else if !validName(name, 80) {
+				return problem(400, "Ungültiger Personenname / invalid person name")
+			} else {
+				created = true
+			}
+		} else if m.q.person(personID) == nil {
+			return problem(400, "Person ungültig / invalid person")
+		}
+		if err := m.q.checkGrowth(created); err != nil {
+			return err
+		}
+		if len(m.q.Images) >= 200 || created && len(m.q.Persons) >= 200 {
+			return problem(400, "Maximal 200 Bilder bzw. Personen / maximum 200 images or persons")
 		}
 		file, _, err := r.FormFile("file")
 		if err != nil {
@@ -372,17 +490,21 @@ func (s *Server) addImage(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		p.PersonID, p.Text, p.Order = person, text, len(m.q.Images)
-		if index := slices.Index(m.q.ContentOrder, person); index >= 0 {
-			m.q.ContentOrder[index] = p.ID
-		} else {
-			m.q.ContentOrder = append(m.q.ContentOrder, p.ID)
+		if created {
+			personID = newID()
+			m.q.Persons = append(m.q.Persons, Person{ID: personID, Choice: newID(), Name: name})
 		}
+		p.PersonID, p.Text, p.Order = personID, text, len(m.q.Images)
+		m.q.ContentOrder = append(m.q.ContentOrder, p.ID)
 		m.q.Images = append(m.q.Images, p)
+		m.respond = func() any { return &imageAdded{Quiz: m.q, ImageID: p.ID, PersonID: personID, PersonCreated: created} }
 		return nil
 	})
 }
 
+// orderImages serves PUT images/order and PUT content/order. The order only
+// covers images; IDs of people without an image, as sent by clients written for
+// the former shared order, are ignored.
 func (s *Server) orderImages(w http.ResponseWriter, r *http.Request) error {
 	var body struct {
 		IDs []string `json:"ids"`
@@ -391,47 +513,20 @@ func (s *Server) orderImages(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return s.change(w, r, true, func(m *mutation) error {
-		if len(body.IDs) != len(m.q.Images) {
+		bare := m.q.withoutImage()
+		ids := slices.DeleteFunc(slices.Clone(body.IDs), func(id string) bool { return bare[id] })
+		if len(ids) != len(m.q.Images) {
 			return problem(400, "Vollständige Bildreihenfolge erforderlich / need full image order")
 		}
 		seen := map[string]bool{}
-		for order, id := range body.IDs {
+		for order, id := range ids {
 			p := m.q.photo(id)
 			if p == nil || seen[id] {
 				return problem(400, "Ungültige Bildreihenfolge / invalid image order")
 			}
 			seen[id], p.Order = true, order
 		}
-		order := slices.Clone(body.IDs)
-		for _, id := range m.q.ContentOrder {
-			if m.q.person(id) != nil {
-				order = append(order, id)
-			}
-		}
-		m.q.ContentOrder = order
-		return nil
-	})
-}
-
-func (s *Server) orderContent(w http.ResponseWriter, r *http.Request) error {
-	var body struct {
-		IDs []string `json:"ids"`
-	}
-	if err := decode(r, &body); err != nil {
-		return err
-	}
-	return s.change(w, r, true, func(m *mutation) error {
-		if len(body.IDs) != len(m.q.ContentOrder) {
-			return problem(400, "Vollständige Eintragsreihenfolge erforderlich / full content order required")
-		}
-		seen := map[string]bool{}
-		for _, id := range body.IDs {
-			if !slices.Contains(m.q.ContentOrder, id) || seen[id] {
-				return problem(400, "Ungültige Reihenfolge / invalid content order")
-			}
-			seen[id] = true
-		}
-		m.q.ContentOrder = slices.Clone(body.IDs)
+		m.q.ContentOrder = ids
 		return nil
 	})
 }
@@ -465,22 +560,12 @@ func (s *Server) updateImage(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) deleteImage(w http.ResponseWriter, r *http.Request) error {
 	return s.change(w, r, true, func(m *mutation) error {
-		p := m.q.photo(r.PathValue("image"))
-		if p == nil {
+		id := r.PathValue("image")
+		if m.q.photo(id) == nil {
 			return problem(404, "Bild nicht gefunden / image not found")
 		}
-		m.obsolete = append(m.obsolete, p.Original, p.Rendered, p.Thumb)
-		person := p.PersonID
-		index := slices.Index(m.q.ContentOrder, p.ID)
-		m.q.Images = slices.DeleteFunc(m.q.Images, func(p Photo) bool { return p.ID == r.PathValue("image") })
-		hasImage := slices.ContainsFunc(m.q.Images, func(p Photo) bool { return p.PersonID == person })
-		if index >= 0 && !hasImage {
-			m.q.ContentOrder[index] = person
-		}
-		sort.Slice(m.q.Images, func(i, j int) bool { return m.q.Images[i].Order < m.q.Images[j].Order })
-		for i := range m.q.Images {
-			m.q.Images[i].Order = i
-		}
+		// The person stays as a plain answer option.
+		m.dropImages(func(p Photo) bool { return p.ID == id })
 		return nil
 	})
 }

@@ -104,7 +104,7 @@ Priorität: **MVP** = erste spielbare Version für das Team-Event; **Später** =
 
 - [x] **Q-10** Admin-Login per Passwort (Session-Cookie, HttpOnly, SameSite=Strict), Rate-Limit gegen Raten, Logout.
 - [x] **Q-11** Quiz anlegen, umbenennen, öffnen/schließen (Sichtbarkeit auf der Startseite), löschen (löscht alle Daten inkl. Dateien, mit Bestätigung).
-- [x] **Q-12** Kombinierte Personen-/Bildverwaltung: anlegen, automatische Namens-/Textspeicherung, löschen; Import zeilenweise. Personen ohne Bild erscheinen als Upload-Platzhalter in der gemeinsamen Reihenfolge.
+- [x] **Q-12** Kombinierte Personen-/Bildverwaltung: anlegen, automatische Namens-/Textspeicherung, löschen; Import zeilenweise. Personen ohne Bild stehen in einem eigenen einklappbaren Bereich (nur Antwortoption); die Bildreihenfolge enthält nur Bilder.
 - [x] **Q-13** Bilder hochladen (JPEG/PNG/WebP), richtige Person zuordnen, optionaler Begleittext, Reihenfolge per Drag & Drop.
 - [x] **Q-14** Upload-Verarbeitung: Typprüfung, Größenlimit, EXIF entfernen, verkleinern, Vorschaubild.
 
