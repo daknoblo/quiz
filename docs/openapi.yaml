@@ -9,6 +9,12 @@ info:
     Vollständige administrative API. Das Bearer-Token niemals an Teilnehmer
     weitergeben. Inhalte sind nach Quizstart unveränderlich; Steuerung, Titel,
     Öffnungsstatus und Teilnehmerentfernung bleiben möglich.
+
+    Jedes Quiz hat neben der langen internen `id` eine kurze, zufällige
+    `short_id` (Format `ABC-DEF`, Alphabet ohne 0/O/1/I/L/U, beim Eintippen
+    unabhängig von Groß-/Kleinschreibung und Bindestrich). Teilnehmer treten
+    ausschließlich mit `short_id` und PIN bei; es gibt keine öffentliche
+    Quiz-Liste. Der Direktlink lautet `<Origin>/q/<short_id>` und enthält nie die PIN.
 servers:
   - url: /api/v1
 security:
@@ -414,18 +420,26 @@ paths:
       - { $ref: "#/components/parameters/Quiz" }
     get:
       tags: [Quiz]
-      operationId: getShareLink
-      summary: Administrativen Teilnahmelink mit undurchsichtigem Einladungscode lesen
+      operationId: getShareInfo
+      summary: Direktlink, Quiz-ID, PIN und fertigen Teilen-Text lesen
       responses:
         "200":
-          description: Link zum Teilen (HMAC-basierter Zugangscode im Fragment, keine lesbare PIN)
+          description: |
+            Inhalt des Teilen-Dialogs. `text` ist der fertige Plain-Text für Chats
+            (Zeilen `Quiz:`, `Link:`, `Quiz-ID:`, `PIN:`), `html` dieselbe Nachricht
+            mit anklickbarem Link.
           content:
             application/json:
               schema:
                 type: object
-                required: [url]
+                required: [title, short_id, url, pin, text, html]
                 properties:
-                  url: { type: string, format: uri }
+                  title: { type: string }
+                  short_id: { $ref: "#/components/schemas/ShortID" }
+                  url: { type: string, format: uri, description: "Direktlink <Origin>/q/<short_id>, ohne PIN." }
+                  pin: { type: string, pattern: "^[0-9]{4}$" }
+                  text: { type: string }
+                  html: { type: string }
         "401": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
   /quizzes/{quiz}/qr:
@@ -434,12 +448,7 @@ paths:
     get:
       tags: [Quiz]
       operationId: getQuizQR
-      summary: Lokalen QR-Code als PNG lesen
-      parameters:
-        - in: query
-          name: include_pin
-          schema: { type: string, enum: ["0", "1"], default: "0" }
-          description: 1 integriert einen geschützten Einladungscode. Parametername aus Kompatibilität, keine lesbare PIN.
+      summary: Lokalen QR-Code des Direktlinks als PNG lesen
       responses:
         "200": { $ref: "#/components/responses/PNG" }
         "401": { $ref: "#/components/responses/Error" }
@@ -657,13 +666,18 @@ components:
       minLength: 48
       maxLength: 48
       description: Zufällige opake 192-Bit-ID, niemals Original-Dateiname.
+    ShortID:
+      type: string
+      pattern: "^[2-9A-HJKMNP-TV-Z]{3}-[2-9A-HJKMNP-TV-Z]{3}$"
+      description: Kurze zufällige Quiz-ID zum Eintippen; eindeutig, ändert sich nie.
     QuizMeta:
       type: object
-      required: [id, title, open, phase, pin, bonus_seconds, content_order]
+      required: [id, short_id, title, open, phase, pin, bonus_seconds, content_order]
       properties:
         id: { $ref: "#/components/schemas/ID" }
+        short_id: { $ref: "#/components/schemas/ShortID" }
         title: { type: string }
-        open: { type: boolean }
+        open: { type: boolean, description: Beitritt geöffnet; geschlossene Quiz nehmen niemanden mehr auf. }
         phase: { type: string, enum: [lobby, question, revealed, skipped, finished] }
         current_round: { $ref: "#/components/schemas/ID" }
         pin: { type: string, pattern: "^[0-9]{4}$", description: Nur administrativ sichtbar. }

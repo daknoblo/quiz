@@ -115,9 +115,11 @@ smoke() (
     test "$(privileged stat -c '%u:%g:%a' "$mount")" = 65532:65532:700
   fi
 
-  quiz=$(curl -fsS "$url/api/v1/quizzes" \
+  created=$(curl -fsS "$url/api/v1/quizzes" \
     -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
-    -d '{"title":"Container smoke","pin":"0123"}' | jq -er '.id')
+    -d '{"title":"Container smoke","pin":"0123"}')
+  quiz=$(jq -er '.id' <<<"$created")
+  short=$(jq -er '.short_id | select(test("^[2-9A-HJKMNP-TV-Z]{3}-[2-9A-HJKMNP-TV-Z]{3}$"))' <<<"$created")
   curl -fsS "$url/api/v1/quizzes/$quiz" -X PUT \
     -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
     -d '{"open":true}' | jq -e '.open'
@@ -132,11 +134,17 @@ smoke() (
     | jq -e '.images | length == 1'
   docker cp "$container:/appdata/quiz.sqlite" "$scratch/quiz.sqlite"
   test "$(head -c 15 "$scratch/quiz.sqlite")" = "SQLite format 3"
-  test "$(curl -sS "$url/public/quizzes/$quiz/join" -o /dev/null -w '%{http_code}' \
-    -H "Origin: $url" -H 'Content-Type: application/json' -d '{"name":"Missing PIN"}')" = 403
-  curl -fsS "$url/public/quizzes/$quiz/join" -c "$scratch/cookies" \
-    -H "Origin: $url" -H 'Content-Type: application/json' -d '{"name":"SSE smoke","pin":"0123"}' \
-    | jq -e '.saved'
+  test "$(curl -sS "$url/public/join" -o /dev/null -w '%{http_code}' \
+    -H "Origin: $url" -H 'Content-Type: application/json' -d "{\"id\":\"$short\",\"name\":\"Missing PIN\"}")" = 403
+  test "$(curl -sS "$url/public/join" -o /dev/null -w '%{http_code}' \
+    -H "Origin: $url" -H 'Content-Type: application/json' -d "{\"id\":\"$quiz\",\"name\":\"Internal ID\",\"pin\":\"0123\"}")" = 403
+  test "$(curl -sS "$url/public/quizzes" -o /dev/null -w '%{http_code}')" = 404
+  test "$(curl -sS "$url/public/quizzes/$quiz" -o /dev/null -w '%{http_code}')" = 404
+  curl -fsS "$url/public/join" -c "$scratch/cookies" \
+    -H "Origin: $url" -H 'Content-Type: application/json' -d "{\"id\":\"$short\",\"name\":\"SSE smoke\",\"pin\":\"0123\"}" \
+    | jq -e --arg quiz "$quiz" '.saved and .quiz == $quiz'
+  direct=$(curl -fsS "$url/q/$short")
+  grep -q "value=\"$short\"" <<<"$direct"
   curl -fsS --no-buffer --max-time 20 -b "$scratch/cookies" \
     "$url/public/quizzes/$quiz/events" > "$scratch/events" &
   sse_pid=$!

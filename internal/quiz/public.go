@@ -58,7 +58,6 @@ type PublicState struct {
 	OriginalURL       string       `json:"original_url,omitempty"`
 	Finale            *FinaleState `json:"finale,omitempty"`
 	FinalePending     bool         `json:"finale_pending"`
-	JoinURL           string       `json:"join_url,omitempty"`
 }
 
 func playerCookie(qid string) string { return "quiz_player_" + qid }
@@ -159,67 +158,77 @@ func project(q *Quiz, player *Participant, now time.Time) PublicState {
 	return v
 }
 
-func (s *Server) publicList(w http.ResponseWriter, r *http.Request) error {
-	list, err := s.store.List()
-	if err != nil {
-		return err
-	}
-	visible := []QuizOverview{}
-	for _, meta := range list {
-		if meta.Open {
-			q, err := s.snapshot(meta.ID)
-			if err != nil {
-				return err
-			}
-			visible = append(visible, s.overview(q, r))
-		}
-	}
-	s.json(w, 200, visible)
-	return nil
-}
+// Failed joins are budgeted per client and typed ID, per client overall and per
+// quiz. Only failures count; successful joins and reloads never consume budget.
+const (
+	joinFailuresPerQuizIP = 30
+	joinFailuresPerIP     = 60
+	joinFailuresPerQuiz   = 200
+	joinWindow            = 10 * time.Minute
+	joinQuizWindow        = time.Hour
+)
+
+var errJoinRejected = problem(403, "Quiz-ID oder PIN ungültig / invalid quiz ID or PIN")
 
 func (s *Server) join(w http.ResponseWriter, r *http.Request) error {
 	if !s.sameOrigin(r) {
 		return problem(403, "Ungültiger Ursprung / invalid origin")
 	}
-	if !s.allow("join:"+remoteIP(r), 60, 10*time.Minute) {
-		w.Header().Set("Retry-After", "600")
-		return problem(429, "Zu viele Beitrittsversuche / too many join attempts")
-	}
-	q, err := s.snapshot(r.PathValue("quiz"))
-	if err != nil {
-		return err
-	}
-	if player := q.player(r); player != nil {
-		s.json(w, 200, map[string]bool{"saved": true})
-		return nil
-	}
-	if !q.Open || q.Phase == "finished" {
-		return problem(403, "Quiz geschlossen / quiz closed")
-	}
 	var body struct {
-		Name   string `json:"name"`
-		PIN    string `json:"pin"`
-		Invite string `json:"invite"`
+		ID   string `json:"id"`
+		PIN  string `json:"pin"`
+		Name string `json:"name"`
 	}
 	if err := decode(r, &body); err != nil {
 		return err
 	}
-	pinKey := "pin:" + q.ID + ":" + remoteIP(r)
-	if b := s.limits[pinKey]; b.Count >= 10 && b.Until.After(time.Now()) {
-		w.Header().Set("Retry-After", "600")
-		return problem(429, "PIN-Eingabe für zehn Minuten gesperrt / PIN entry locked for ten minutes")
+	ip := s.clientKey(r)
+	short, wellFormed := normalizeShortID(body.ID)
+	ipKey, quizIPKey, quizKey := "joinip:"+ip, "joinquizip:"+short+":"+ip, "joinquiz:"+short
+	if !wellFormed {
+		quizIPKey, quizKey = "", ""
 	}
-	pinValid := validPIN(body.PIN) && equalSecret(body.PIN, q.PIN)
-	if !pinValid && !s.validInvitation(q, body.Invite) {
-		if !s.allow(pinKey, 10, 10*time.Minute) {
-			w.Header().Set("Retry-After", "600")
-			return problem(429, "Zu viele PIN-Versuche / too many PIN attempts")
+	// Locks apply before the credentials are evaluated, otherwise a locked client could keep guessing.
+	for _, lock := range []struct {
+		key string
+		max int
+	}{{ipKey, joinFailuresPerIP}, {quizIPKey, joinFailuresPerQuizIP}, {quizKey, joinFailuresPerQuiz}} {
+		if wait, locked := s.blocked(lock.key, lock.max); locked {
+			retryAfter(w, wait)
+			return problem(429, "Zu viele Fehlversuche; bitte später erneut versuchen / too many failed attempts; try again later")
 		}
-		if body.Invite != "" {
-			return problem(410, "Einladung ungültig oder geändert; bitte Quiz-PIN eingeben / invitation invalid or changed; please enter the quiz PIN")
+	}
+	var q *Quiz
+	if wellFormed {
+		id, found, err := s.store.IDByShort(short)
+		if err != nil {
+			return err
 		}
-		return problem(403, "PIN ungültig / invalid PIN")
+		if found {
+			if q, err = s.snapshot(id); err != nil {
+				return err
+			}
+		}
+	}
+	// Unknown ID and wrong PIN take the same path and produce the same answer.
+	pin := ""
+	if q != nil {
+		pin = q.PIN
+	}
+	if !equalSecret(body.PIN, pin) || q == nil || !validPIN(body.PIN) {
+		s.strike(ipKey, joinWindow, false)
+		if wellFormed {
+			s.strike(quizIPKey, joinWindow, false)
+			s.strike(quizKey, joinQuizWindow, q != nil)
+		}
+		return errJoinRejected
+	}
+	if player := q.player(r); player != nil {
+		s.json(w, 200, map[string]any{"saved": true, "quiz": q.ID})
+		return nil
+	}
+	if !q.Open || q.Phase == "finished" {
+		return problem(403, "Quiz geschlossen / quiz closed")
 	}
 	if !validName(body.Name, 40) {
 		return problem(400, "Name: 1–40 Buchstaben/Ziffern, Leerzeichen oder .'-_() / invalid name")
@@ -243,7 +252,7 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request) error {
 	q.Participants = append(q.Participants, player)
 	s.cookie(w, playerCookie(q.ID), token, 30*24*3600, false)
 	s.publish(q)
-	s.json(w, 200, map[string]bool{"saved": true})
+	s.json(w, 200, map[string]any{"saved": true, "quiz": q.ID})
 	return nil
 }
 
@@ -267,7 +276,6 @@ func (s *Server) viewerState(q *Quiz, player *Participant, r *http.Request) Publ
 	} else {
 		v = project(q, player, time.Now())
 	}
-	v.JoinURL = s.joinURL(r, q, true)
 	return v
 }
 

@@ -3,82 +3,32 @@ package quiz
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
-	"image/png"
-	"net/url"
 	"slices"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/makiuchi-d/gozxing"
-	"github.com/makiuchi-d/gozxing/qrcode"
 )
-
-func TestPINRateLimiterFailsClosedWhenFull(t *testing.T) {
-	f := newFixture(t)
-	f.api("PUT", "/quizzes/"+f.quiz.ID, map[string]bool{"open": true}, 200, &f.quiz)
-	f.app.mu.Lock()
-	until := time.Now().Add(time.Hour)
-	f.app.limits["join:127.0.0.1"] = bucket{Until: until}
-	for i := range 8191 {
-		f.app.limits[fmt.Sprintf("occupied:%d", i)] = bucket{Until: until}
-	}
-	f.app.mu.Unlock()
-	f.request(testClient(t), "POST", "/public/quizzes/"+f.quiz.ID+"/join",
-		map[string]string{"name": "Player", "pin": "wrong"}, nil, 429)
-}
 
 func TestPINRequiredAndNeverReturnedToGuests(t *testing.T) {
 	f := newFixture(t)
 	f.api("PUT", "/quizzes/"+f.quiz.ID, map[string]any{"pin": "0123", "open": true}, 200, &f.quiz)
 	base := "/public/quizzes/" + f.quiz.ID
 	guest := testClient(t)
-	for _, path := range []string{"/public/quizzes", base} {
-		raw := f.request(guest, "GET", path, nil, nil, 200)
-		if bytes.Contains(raw, []byte(`"pin":`)) || bytes.Contains(raw, []byte(`"0123"`)) {
-			t.Fatalf("public endpoint leaked PIN: %s", raw)
+	for _, path := range []string{base, base + "/qr", base + "/share"} {
+		raw := f.request(guest, "GET", path, nil, nil, 404)
+		if bytes.Contains(raw, []byte(`"pin":`)) || bytes.Contains(raw, []byte("Team Quiz")) {
+			t.Fatalf("public endpoint leaked quiz data: %s", raw)
 		}
 	}
-	f.request(guest, "POST", base+"/join", map[string]string{"name": "Player"}, nil, 403)
-	f.request(guest, "POST", base+"/join", map[string]string{"name": "Player", "pin": "1234"}, nil, 403)
-	f.request(guest, "GET", base+"/qr?include_pin=1", nil, nil, 403)
-	decode := func(data []byte) string {
-		t.Helper()
-		img, err := png.Decode(bytes.NewReader(data))
-		if err != nil {
-			t.Fatal(err)
-		}
-		bitmap, err := gozxing.NewBinaryBitmapFromImage(img)
-		if err != nil {
-			t.Fatal(err)
-		}
-		code, err := qrcode.NewQRCodeReader().Decode(bitmap, map[gozxing.DecodeHintType]any{
-			gozxing.DecodeHintType_PURE_BARCODE: true,
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return code.GetText()
+	f.join(guest, "Player", "", 403)
+	f.join(guest, "Player", "1234", 403)
+	f.joinWith(guest, "", "Player", "0123", nil, 403)
+	f.joinWith(guest, f.quiz.ID, "Player", "0123", nil, 403)
+	f.request(guest, "POST", base+"/join", map[string]string{"name": "Player", "pin": "0123"}, nil, 404)
+	adminQR := decodeQR(t, f.api("GET", "/quizzes/"+f.quiz.ID+"/qr", nil, 200, nil))
+	if adminQR != f.http.URL+"/q/"+f.quiz.ShortID || strings.Contains(adminQR, "0123") {
+		t.Fatalf("incorrect QR: %s", adminQR)
 	}
-	publicQR := decode(f.request(guest, "GET", base+"/qr", nil, nil, 200))
-	if strings.Contains(publicQR, "pin") {
-		t.Fatal("public QR bypasses PIN")
-	}
-	adminQR := decode(f.api("GET", "/quizzes/"+f.quiz.ID+"/qr?include_pin=1", nil, 200, nil))
-	link, err := url.Parse(adminQR)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fragment, err := url.ParseQuery(link.Fragment)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if link.Scheme+"://"+link.Host+link.Path != f.http.URL+"/play/"+f.quiz.ID ||
-		fragment.Get("pin") != "" || len(fragment.Get("invite")) != 43 {
-		t.Fatalf("incorrect private QR: %s", adminQR)
-	}
-	f.request(guest, "POST", base+"/join", map[string]string{"name": "Player", "pin": "0123"}, nil, 200)
+	f.join(guest, "Player", "0123", 200)
 	if f.state(guest).OwnID == "" {
 		t.Fatal("valid PIN did not create participation")
 	}
@@ -87,15 +37,7 @@ func TestPINRequiredAndNeverReturnedToGuests(t *testing.T) {
 	}
 }
 
-func TestPINRateLimitAndAutomaticMigration(t *testing.T) {
-	f := newFixture(t)
-	f.api("PUT", "/quizzes/"+f.quiz.ID, map[string]any{"pin": "0123", "open": true}, 200, &f.quiz)
-	base := "/public/quizzes/" + f.quiz.ID
-	guest := testClient(t)
-	for range 10 {
-		f.request(guest, "POST", base+"/join", map[string]string{"name": "Player", "pin": "9999"}, nil, 403)
-	}
-	f.request(guest, "POST", base+"/join", map[string]string{"name": "Player", "pin": "0123"}, nil, 429)
+func TestPINAutomaticMigration(t *testing.T) {
 	dir := t.TempDir()
 	store, err := OpenStore(dir)
 	if err != nil {
@@ -175,8 +117,7 @@ func TestLateJoinRestartAndFullReset(t *testing.T) {
 	f.control("next")
 	current := f.state(player)
 	late := testClient(t)
-	f.request(late, "POST", "/public/quizzes/"+f.quiz.ID+"/join",
-		map[string]string{"name": "Late", "pin": f.quiz.PIN}, nil, 200)
+	f.join(late, "Late", f.quiz.PIN, 200)
 	if state := f.state(late); !state.WaitingForRelease || state.Phase != "lobby" || state.ImageURL != "" || state.RoundID != "" {
 		t.Fatalf("late participant escaped lobby: %+v", state)
 	}

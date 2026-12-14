@@ -77,9 +77,9 @@ Admin-Sessions werden absichtlich nicht zwischen mehreren Prozessen geteilt.
 
 ## Ein Quiz durchführen
 
-Die Startseite aktualisiert geöffnete Quiz und Teilnehmerzahlen alle fünf
-Sekunden im Hintergrund, ohne Seitenreload. Beim Zurückkehren in den Tab wird
-die Liste sofort aktualisiert.
+Es gibt **keine öffentliche Quiz-Liste**. Die Startseite fragt zuerst nach der
+**Quiz-ID**, danach nach **PIN** und **Spielername**. Wer weder ID noch PIN
+kennt, sieht weder Titel noch Teilnehmerzahlen noch sonst etwas über ein Quiz.
 
 1. Oben rechts **Admin** öffnen und mit `QUIZ_ADMIN_PASSWORD` anmelden.
 2. Quiz anlegen und oben **Quiz-PIN** sowie **Bonus-Sekunden pro Bild** einstellen.
@@ -98,17 +98,26 @@ die Liste sofort aktualisiert.
    Das größere Editorfenster passt Bild und Bedienelemente ohne interne
    Scrollbalken an den verfügbaren Bildschirm an. Auf sehr kleinen, niedrigen
    Displays steht die gesamte Palette als kompakte Auswahl bereit.
-4. Quiz **öffnen**, Teilnahmelink oder **QR-Code** teilen und **Moderation** in
-   einem eigenen Fenster öffnen. Für die Bildschirmfreigabe ausschließlich die
-   Moderation verwenden, nie die Verwaltung mit Lösungen/Originalen. Eine
-   gesonderte Präsentationsansicht gibt es nicht mehr.
-   Teilnahmelinks und QR-Codes für Admins und bereits beigetretene Teilnehmer
-   enthalten einen geschützten Einladungscode statt einer lesbaren PIN;
-   damit ist keine PIN-Eingabe nötig. Ein Klick auf den
-   QR-Code öffnet eine mindestens doppelt große Ansicht mit **„QR-Code kopieren“**
-   zum Einfügen als Bild im Chat. Bei fehlender Clipboard-Unterstützung bleibt
-   **„Bild speichern“** verfügbar; Kopieren benötigt HTTPS oder einen lokalen
-   sicheren Browser-Kontext.
+4. Quiz **öffnen** („Beitritt geöffnet“), dann **Teilen** (QR-Code anklicken oder
+   **„Teilen …“**) und **Moderation** in einem eigenen Fenster öffnen. Für die
+   Bildschirmfreigabe ausschließlich die Moderation verwenden, nie die Verwaltung
+   mit Lösungen/Originalen. Eine gesonderte Präsentationsansicht gibt es nicht mehr.
+   Der Teilen-Dialog zeigt den QR-Code, **Quiz-ID** und **PIN** groß und gut
+   lesbar sowie den Direktlink. Ein einziger Button **„Kopieren“** legt einen
+   fertigen Text für Teams in die Zwischenablage (als Plain Text, zusätzlich als
+   HTML mit anklickbarem Link) und bestätigt mit „Kopiert ✓“:
+
+   ```text
+   Quiz: Teamrunde
+   Link: https://quiz.example.org/q/K7M-4QX
+   Quiz-ID: K7M-4QX
+   PIN: 0123
+   ```
+
+   Ohne Zwischenablage-API (z. B. HTTP statt HTTPS) markiert der Dialog den
+   Text zum manuellen Kopieren mit Strg+C. Die Moderationsansicht und der Dialog für
+   Teilnehmer zeigen QR-Code, Quiz-ID und Link, **nie die PIN**; deren Kopier-Text
+   enthält entsprechend keine PIN-Zeile.
 5. Start → Auflösen → Nächste Runde. Überspringen gibt keine Punkte und verrät
    keine Lösung; Beenden überspringt eine noch aktive Runde und öffnet die Siegerehrung.
    Nach dem letzten aufgelösten Bild führt **„Zum Finale“** dorthin. Der letzte
@@ -125,9 +134,9 @@ die Liste sofort aktualisiert.
 Die Personenliste ist in jeder Runde gleich und alphabetisch sortiert. Personen,
 Bilder, Zuordnungen und Sticker werden beim Start eingefroren; so kann die Liste
 keine Hinweise liefern und eine laufende Runde nicht nachträglich verändert
-werden. Auch bei einem geteilten Direktlink geben neue Mitspielende zunächst
-ihren Namen und die vierstellige PIN ein. **„Zum Quiz“** meldet sie an und bringt
-sie in die **Lobby** mit Bildanzahl, Personenanzahl, aktueller Teilnehmerzahl und
+werden. Neue Mitspielende geben auf der Startseite die Quiz-ID ein, danach PIN
+und Namen; **„Beitreten“** meldet sie an und bringt sie in die **Lobby** mit
+Bildanzahl, Personenanzahl, aktueller Teilnehmerzahl und
 Wertungsregeln. Erst der Moderator gibt das erste Bild frei; alle berechtigten
 Teilnehmer erhalten es synchron per SSE. Wer während einer freigegebenen
 Bildrunde neu beitritt, wartet bis zur nächsten Runde oder einer ausdrücklich
@@ -138,7 +147,7 @@ führt jederzeit zurück. Verpasste Runden zählen null.
 „Schließen“ verhindert neue Beitritte, entfernt aber keine laufenden Spieler.
 
 Admin-Anmeldung und Spielteilnahme sind getrennt: Wer als Admin selbst spielen
-will, muss über den Teilnahmelink mit einem Spielernamen beitreten. Der
+will, muss wie alle anderen mit Quiz-ID, PIN und Spielernamen beitreten. Der
 **Moderator beobachtet ohne eigene Wertung** und sieht dieselbe Quizansicht samt
 Namensauswahl, ergänzt um die Steuerung; seine Auswahlfelder sind nicht bedienbar.
 Auch die Antworten der Moderations-Steuerung enthalten keine vorzeitige Lösung.
@@ -162,19 +171,26 @@ abgegebenen Tipps (auch falsche/übersprungene), Basis-, Bonus- und Gesamtpunkte
 **„Bilddetails“** schlüsselt jeden freigegebenen Spieler zusätzlich je Runde auf;
 übersprungene Bilder verraten dabei keine Lösung.
 
-QR-Codes werden ausschließlich lokal auf dem Server erzeugt und verweisen auf
-den Teilnahmelink, ohne Teilnehmer-Tokens oder Spielernamen. **Öffentliche**
-Links/QR-Codes für noch nicht beigetretene Besucher enthalten keinen Zugangscode.
-Admins und bereits beigetretene Teilnehmer erhalten geschützte Einladungen,
-auch in der Quiz-Übersicht und der öffentlichen Quiz-Liste nach erfolgtem Beitritt.
-Im URL-Fragment steht ein undurchsichtiger Code (`#invite=…`), aus dem die PIN
-nicht abgelesen werden kann. Er ist mit HMAC-SHA-256 an Quiz, aktuelle PIN und
-den serverseitigen API-Schlüssel gebunden. Der Browser übernimmt ihn für den
-Beitritt, zeigt im PIN-Feld nur eine Maskierung und entfernt das Fragment aus
-der Adressleiste. Die PIN selbst muss dafür nicht an den Browser übertragen
-werden. Ein Link oder QR-Code bleibt aber ein Zugangsschlüssel, kein
-Identitätsnachweis. Das Fragment wird nicht als HTTP-URL an Server oder Proxy
-geschickt. In Produktion muss
+### Quiz-ID, Direktlink und QR-Code
+
+Jedes Quiz hat neben seiner langen internen ID (192 Bit, nur für die API und
+interne URLs) eine **kurze Quiz-ID** aus sechs zufälligen Zeichen, angezeigt als
+`ABC-DEF`. Das Alphabet (`23456789ABCDEFGHJKMNPQRSTVWXYZ`) enthält keine
+verwechselbaren Zeichen (kein 0/O, 1/I/L, U); bei der Eingabe zählen weder
+Groß-/Kleinschreibung noch Bindestrich oder Leerzeichen. Die ID ist zufällig,
+nie fortlaufend und ändert sich nicht. Beim ersten Start dieser Version erhalten
+**bestehende Quiz per Datenbank-Migration** automatisch eine eindeutige ID
+(Schema-Version 3; die Spalte `quiz.short_id` ist eindeutig indiziert).
+
+Der **Direktlink** `https://<host>/q/<ID>` öffnet die Startseite mit
+vorausgefüllter ID; PIN und Name müssen trotzdem eingegeben werden. Die PIN steht
+nie in einer URL, auch nicht im QR-Code: Er kodiert genau diesen Direktlink. Die
+Seite fragt die Datenbank nicht ab und sieht für bestehende und unbekannte IDs
+identisch aus. QR-Codes werden ausschließlich lokal erzeugt, ohne
+Teilnehmer-Tokens oder Spielernamen. Beides, Link und QR-Code, ist ohne PIN
+wertlos; die PIN muss getrennt (z. B. im selben Teams-Chat) weitergegeben werden.
+Einladungscodes, die die PIN umgehen, gibt es nicht mehr; alte Links mit
+`#invite=…` oder `#pin=…` werden ignoriert. In Produktion muss
 `QUIZ_BASE_URL` die öffentliche HTTPS-Origin enthalten, damit ein Smartphone
 nicht auf einen internen Hostnamen oder `localhost` verwiesen wird.
 Der Live-Status ist bei funktionierender Synchronisierung grün, bei
@@ -206,6 +222,8 @@ Vollständiger Gleichstand teilt sich denselben Rang.
 | `QUIZ_ADMIN_PASSWORD` | erforderlich, mindestens 16 Bytes | Passwort für die Verwaltung |
 | `QUIZ_API_TOKEN` | erforderlich, mindestens 32 Bytes | Separates administratives Bearer-Token |
 | `QUIZ_BASE_URL` | nicht gesetzt | Exakte öffentliche Origin ohne Pfad, z. B. `https://quiz.example.org` |
+| `QUIZ_TRUSTED_PROXIES` | `loopback,private` | Peers, deren Client-IP-Header ausgewertet wird: IPs, CIDRs sowie die Schlüsselwörter `loopback` (127.0.0.0/8, ::1) und `private` (RFC 1918, fc00::/7); `none` vertraut keinem Proxy |
+| `QUIZ_CLIENT_IP_HEADER` | `CF-Connecting-IP` | Header mit der echten Client-IP; `none` schaltet die Auswertung ab |
 | `TZ` | `Europe/Berlin` | Zeitzone des Prozesses; Zeitzonendaten sind ins Go-Binary eingebettet |
 | `TMPDIR`, `SQLITE_TMPDIR` | `/appdata` | Fallback für temporäre Dateien im beschreibbaren Mount; bei eigenem Datenpfad ebenfalls anpassen |
 
@@ -221,7 +239,7 @@ identische Zugangsdaten verhindern den Start mit einer expliziten Fehlermeldung
 im App-Log.
 Hinter Cloudflare **`QUIZ_BASE_URL=https://…` setzen**: Dies aktiviert `Secure`
 auf den Cookies und legt die erwartete Origin für CSRF fest. Ohne Base-URL ist
-lokales HTTP möglich. Forwarding-Header werden nicht blind vertraut.
+lokales HTTP möglich.
 Admin-Sessions sind zufällig, HttpOnly, SameSite=Strict, acht Stunden gültig und
 nach Neustart ungültig. Teilnehmer-Cookies sind HttpOnly, SameSite=Lax und 30 Tage
 gültig; ihre zufälligen 192-Bit-Tokens werden ausschließlich gehasht gespeichert.
@@ -250,11 +268,32 @@ TLS endet vor dem Container, die Anwendung selbst spricht nur HTTP.
 - **Uploads:** Cloudflares 100-MB-Limit ist größer als unser 13-MiB-Request-Limit;
   das einzelne Bild ist auf 12 MiB begrenzt. Ein vorgeschalteter Proxy muss dies
   ebenfalls zulassen. Je Quiz höchstens 200 Bilder und 200 Antwortpersonen.
-- **Rate-Limits:** 60 Beitrittsversuche je Origin-IP/10 Minuten, 10 Tipps je
-  Teilnahme/Sekunde; fünf Login-Versuche je Origin-IP/15 Minuten, danach Sperre.
-  Hinter einem Proxy teilen sich Clients dessen IP-Budget; 30 Beitritte sind
-  dennoch möglich. Forwarding-IP-Header sind absichtlich nicht vertrauenswürdig.
-  Maximal zwei SSE-Verbindungen pro Teilnahme, acht pro Admin-Session.
+- **Echte Client-IP:** Rate-Limits gelten je Client-IP. Die App wertet
+  `CF-Connecting-IP` (`QUIZ_CLIENT_IP_HEADER`) **nur** aus, wenn die
+  TCP-Verbindung von einem vertrauenswürdigen Proxy kommt
+  (`QUIZ_TRUSTED_PROXIES`). Im Image sind das Loopback und private Adressbereiche
+  (127.0.0.0/8, ::1, 10/8, 172.16/12, 192.168/16, fc00::/7), weil der Container nur
+  über `127.0.0.1` und das interne Docker-Netz erreichbar ist; die Compose-Datei
+  braucht dafür keine Einstellung. Der Header muss genau eine gültige IP enthalten
+  (`netip.ParseAddr`), sonst wird er ignoriert; `X-Forwarded-For` wird nie
+  ausgewertet. IPv6-Clients zählen je /64. **Voraussetzung:** Der Origin ist nur
+  über Cloudflare bzw. den Proxy erreichbar. Wer den Origin direkt aus einem
+  privaten Netz erreicht, könnte sonst eine beliebige Client-IP angeben und
+  Limits umgehen. Mit `QUIZ_TRUSTED_PROXIES=none` (oder `QUIZ_CLIENT_IP_HEADER=none`)
+  zählt stets die Peer-Adresse. Cloudflare Access darf aus bleiben; die App
+  ist ohne Zugangsschutz öffentlich, geschützt durch Quiz-ID und PIN.
+- **Rate-Limits (nur Fehlversuche zählen):** Beitritt je Client-IP und Quiz-ID
+  30 Fehlversuche/10 Minuten, je Client-IP über alle IDs 60/10 Minuten (bremst das
+  Durchprobieren von IDs) und je Quiz-ID insgesamt 200/Stunde (bremst
+  PIN-Raten über viele IPs). Erfolgreiche Beitritte und Reloads verbrauchen kein
+  Budget, daher funktionieren 30 Beitritte hinter derselben Büro-NAT-Adresse
+  samt Tippfehlern. Unbekannte ID und falsche PIN sind nicht unterscheidbar
+  (HTTP 403, gleiche Meldung; 429 bei Sperre gilt für beide gleich). Eine Sperre
+  trifft nur den Fehlversucher; während sie gilt, wird auch eine richtige PIN
+  dieser IP abgewiesen. Der quizweite Deckel sperrt dagegen alle neuen Beitritte
+  zu diesem Quiz bis zum Ablauf, wenn er erreicht ist. Admin-Login: fünf Versuche je Client-IP/15
+  Minuten; 10 Tipps je Teilnahme/Sekunde. Maximal zwei
+  SSE-Verbindungen pro Teilnahme, acht pro Admin-Session.
 
 ```sh
 docker compose -f docker-compose.example.yml logs --tail=100 quiz
@@ -288,14 +327,16 @@ Unberechtigte Zugriffe auf Originale und Admin-Vorschaubilder liefern bewusst
 | Personen | `GET/POST …/persons`, `POST …/persons/bulk`, `GET/PUT/DELETE …/persons/{person}` |
 | Bilder | `GET/POST …/images` (Upload multipart), `GET/PUT/DELETE …/images/{image}`, `PUT …/images/order` |
 | Gemeinsame Reihenfolge | `PUT …/content/order` (Bild-IDs und Personen ohne Bild), `POST …/content/shuffle` |
-| Teilen | `GET …/share` (Link mit Einladungscode), `GET …/qr?include_pin=1` (PNG mit Einladungscode; Parametername aus Kompatibilität) |
+| Teilen | `GET …/share` (Direktlink, Quiz-ID, PIN und fertiger Teilen-Text als `text`/`html`), `GET …/qr` (PNG des Direktlinks ohne PIN) |
 | Geschützte Admin-Bilder | `GET …/images/{image}/original`, `GET …/images/{image}/thumbnail` |
 | Sticker | `GET/POST/PUT …/images/{image}/stickers`, `GET/PUT/DELETE …/stickers/{sticker}` |
 | Moderation | `POST …/control/{start\|next\|reveal\|skip\|stop\|restart\|reset\|reveal-result}` |
 | Ergebnisse/Teilnahme | `GET …/results`, `GET …/results/{participant}`, `GET …/participants`, `DELETE …/participants/{participant}` |
 
 `PUT` auf Metadaten enthält Person-ID und Text; Quiz-Metadaten erlauben einzelne
-Felder `title`, `open`, `pin` (genau vier Ziffern) und `bonus_seconds` (1–600).
+Felder `title`, `open` (Beitritt geöffnet), `pin` (genau vier Ziffern) und
+`bonus_seconds` (1–600). Jede Quiz-Antwort enthält zusätzlich die kurze `short_id`
+(Format `ABC-DEF`); sie ist nicht änderbar.
 Neue Quiz erhalten ohne PIN-Angabe eine zufällige PIN. Löschen eines Quiz erfordert
 `?confirm=<quiz-id>`.
 Stickerkoordinaten `x/y` sind relative Mittelpunkte (0–1), `size` ist der Durchmesser
@@ -327,29 +368,28 @@ curl --fail-with-body "$QUIZ_BASE_URL/api/v1/quizzes/$QUIZ_ID/control/start" \
   -H "Authorization: Bearer $QUIZ_API_TOKEN" -X POST
 ```
 
-Browser-Teilnahme verwendet gesonderte Cookie-geschützte Endpunkte unter
-`/public/quizzes/{quiz}`: `POST /join`, `GET /state`, `GET /events` (SSE) und
-`POST /answers` mit `round_id` und opakem `choice`. `POST /join` benötigt
-`name` und entweder `pin` oder einen gültigen `invite`-Code. Diese
-Endpunkte haben weder Admin-CRUD
-noch Steuerung. Öffentliche Antwort auf jeden gültigen Tipp ist bytegleich
+Browser-Teilnahme beginnt mit `POST /public/join` und dem Body
+`{"id":"ABC-DEF","pin":"0123","name":"…"}`. **Quiz-ID und PIN sind immer
+erforderlich**; die lange interne ID wird dort nicht akzeptiert. Die Antwort
+`{"saved":true,"quiz":"<interne ID>"}` setzt das Teilnehmer-Cookie. Danach nutzt
+der Browser die Cookie-geschützten Endpunkte unter `/public/quizzes/{quiz}`
+(interne ID): `GET /state`, `GET /events` (SSE) und `POST /answers` mit
+`round_id` und opakem `choice`. Diese Endpunkte haben weder Admin-CRUD noch
+Steuerung. Öffentliche Antwort auf jeden gültigen Tipp ist bytegleich
 `{"saved":true}` plus Zeilenumbruch, unabhängig von seiner Richtigkeit.
-`GET /public/quizzes/{quiz}` liefert die lösungsfreie Quiz-Übersicht,
-`GET /public/quizzes/{quiz}/qr` den QR-Code als PNG. Geschlossene Quiz sind nur
-für bereits Beigetretene und Admins sichtbar. Moderations-Zustand und -SSE liegen
+Es gibt **keine** öffentliche Quiz-Liste (`GET /public/quizzes` → 404).
+`GET /public/quizzes/{quiz}` (lösungsfreie Quiz-Übersicht mit `short_id` und
+`join_url`), `GET …/qr` (PNG) und `GET …/share` (Teilen-Text ohne PIN) sind nur
+für bereits Beigetretene und Admins erreichbar; alle anderen erhalten dasselbe
+404 wie für ein unbekanntes Quiz. Der Beitritt prüft ID und PIN gemeinsam und
+zählt nur Fehlversuche (siehe „Rate-Limits“). Beitritt ist nur bei
+geöffnetem Quiz möglich; ein bereits Beigetretener kommt mit ID und PIN auch bei
+geschlossenem Quiz wieder hinein. Moderations-Zustand und -SSE liegen
 separat unter `/moderate/{quiz}/state` bzw. `/events` und benötigen eine
 Admin-Session; Admin-Cookies allein ersetzen keine Teilnehmer-Anmeldung.
-`include_pin=1` ist nur nach Quiz-Beitritt, mit Admin-Session oder gültigem API-Token erlaubt,
-niemals anonym. Nach zehn falschen PINs je Quiz/Origin-IP wird der Beitritt
-für zehn Minuten gesperrt. Eine PIN-Änderung beendet bestehende Teilnahmen
-nicht; diese können vom Admin gezielt entfernt werden.
-`GET /public/quizzes/{quiz}/share` liefert nach Beitritt den geschützten
-Einladungslink; solche Links werden auch im eigenen Zustand/SSE aktualisiert.
-Ungültige/geänderte Einladungscodes liefern HTTP 410; die UI bietet dann die
-manuelle PIN-Eingabe an. PIN- oder API-Token-Rotation macht bisherige
-Einladungscodes ungültig, bestehende Teilnehmer-Cookies bleiben gültig.
-Alte Links mit `#pin=…` funktionieren weiterhin, enthalten jedoch nach wie vor
-eine lesbare PIN; sie müssen durch neu kopierte Einladungslinks ersetzt werden.
+Eine PIN-Änderung beendet bestehende Teilnahmen nicht; diese können vom Admin
+gezielt entfernt werden. Sie ändert auch keine bereits geteilten Links, denn
+diese enthalten die PIN nicht.
 `GET …/results/{participant}` ist unter `/public/quizzes/{quiz}` bzw.
 `/moderate/{quiz}` nur für bereits aufgedeckte Finalplätze zugänglich.
 Die administrative Bearer-API bleibt für den Owner vollständig lesbar.
@@ -384,6 +424,9 @@ QUIZ_BASE_URL=http://127.0.0.1:8100 bin/quizctl -dir ./bilder
 ```
 
 `QUIZ_API_TOKEN` muss gesetzt sein; alternativ zur Base-URL ist `-url` möglich.
+`quizctl` gibt nach dem Import neben dem Verwaltungslink die **Quiz-ID**, die
+**PIN** und den Direktlink aus (`Quiz-ID: ABC-DEF`, `PIN: 0123`,
+`Link: …/q/ABC-DEF`).
 Bildpersonen werden automatisch zur Personenliste ergänzt. Import prüft Manifest
 und Dateigrenzen vor dem ersten Request, liest ausschließlich innerhalb des
 Importordners (auch keine Symlink-Ausbrüche) und entfernt ein teilweise erstelltes
@@ -417,15 +460,17 @@ Eine bereits heruntergeladene Kopie und externe Backups lassen sich dadurch nich
 zurückrufen; auch Sicherungen gemäß vereinbarter Aufbewahrung löschen.
 Keine Analyse-/Trackingdienste, kein externer Bilddienst. Cloudflare terminiert
 jedoch TLS und verarbeitet als vorgeschalteter Anbieter Verbindungsdaten.
-Ein Teilnahmelink ist kein Identitätsnachweis: Wer ihn erhält, kann mit einem
-freien Namen und gültiger PIN beitreten. Ein Link/QR-Code mit Einladungscode ist selbst
-eine Zugangseinladung. Die vierstellige PIN ist eine zusätzliche Schranke
-mit Rate-Limit, kein Ersatz für einen starken Login. Deshalb nur im vorgesehenen
-Team verteilen und Links/QR-Bilder mit PIN nicht öffentlich veröffentlichen.
+Quiz-ID und Direktlink sind kein Identitätsnachweis: Wer ID und PIN kennt,
+kann mit einem freien Namen beitreten. Die vierstellige PIN ist eine Schranke mit
+Rate-Limits, kein Ersatz für einen starken Login; ID und PIN deshalb nur im
+vorgesehenen Team verteilen. Ohne Quiz-Liste und ohne PIN-umgehende Links
+verrät die App Fremden nichts über vorhandene Quiz.
 Vorhandene Quiz erhalten beim ersten Start dieser Version automatisch eine
 zufällige PIN und behalten ihre bisherige Bonuszeit von 60 Sekunden. Die PIN
-steht anschließend in den Admin-Einstellungen; alte Links ohne PIN verlangen
-nun eine manuelle Eingabe. Bilder, Teilnahmen und bisherige Ergebnisse bleiben erhalten.
+steht anschließend in den Admin-Einstellungen. Zusätzlich bekommt jedes
+Quiz seine kurze Quiz-ID (siehe oben); frühere Links der Form `/play/<lange ID>`
+und Einladungscodes funktionieren zum Beitreten nicht mehr, der Direktlink
+`/q/<Quiz-ID>` ersetzt sie. Bilder, Teilnahmen und bisherige Ergebnisse bleiben erhalten.
 Vor dem Upgrade eine Sicherung anlegen. Ältere Images kennen die neuen Einstellungen
 nicht; ein Rollback sollte deshalb zusammen mit der passenden Datensicherung erfolgen.
 

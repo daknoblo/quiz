@@ -19,7 +19,8 @@ COPY --from=builder /out/quiz /app/quiz
 COPY --from=builder /out/container-init /container-init
 COPY --from=builder --chown=65532:65532 /out/appdata /appdata
 ENV QUIZ_ADDR=:8080 QUIZ_DATA_DIR=/appdata TZ=Europe/Berlin \
-    TMPDIR=/appdata SQLITE_TMPDIR=/appdata
+    TMPDIR=/appdata SQLITE_TMPDIR=/appdata \
+    QUIZ_TRUSTED_PROXIES=loopback,private QUIZ_CLIENT_IP_HEADER=CF-Connecting-IP
 EXPOSE 8080
 VOLUME ["/appdata"]
 USER 0:0

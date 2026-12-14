@@ -35,11 +35,27 @@ templ Page(lang, mode, qid string) {
 					<section class="hero">
 						<p class="eyebrow">{ tr(lang, "Ein Foto. Viele Vermutungen.", "One photo. Many guesses.") }</p>
 						<h1>{ tr(lang, "Erkennst du dein Team?", "Do you recognize your team?") }</h1>
-						<p>{ tr(lang, "Quiz auswählen, Namen eingeben und gemeinsam rätseln.", "Choose a quiz, enter your name and play together.") }</p>
+						<p>{ tr(lang, "Quiz-ID eingeben, dann PIN und Namen – und gemeinsam rätseln.", "Enter the quiz ID, then PIN and name – and play together.") }</p>
 					</section>
-					<section aria-labelledby="open-title">
-						<h2 id="open-title">{ tr(lang, "Geöffnete Quiz", "Open quizzes") }</h2>
-						<div id="quiz-list" class="grid"><p>{ tr(lang, "Lädt …", "Loading …") }</p></div>
+					<section class="card narrow join-card" aria-labelledby="join-title">
+						<h2 id="join-title">{ tr(lang, "Quiz beitreten", "Join a quiz") }</h2>
+						<form id="join-form" novalidate>
+							<div id="join-step-id" class="join-step">
+								<label for="quiz-id">{ tr(lang, "Quiz-ID", "Quiz ID") }</label>
+								<input id="quiz-id" class="id-input" name="id" value={ qid } maxlength="8" placeholder="ABC-DEF" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" required/>
+								<p class="muted">{ tr(lang, "Die Quiz-ID steht im Link oder auf dem Bildschirm deiner Moderation.", "You find the quiz ID in the link or on your host's screen.") }</p>
+								<button id="id-next">{ tr(lang, "Weiter →", "Next →") }</button>
+							</div>
+							<div id="join-step-credentials" class="join-step" hidden>
+								<p class="join-id-line">{ tr(lang, "Quiz-ID", "Quiz ID") } <strong id="join-id-display" class="id-display"></strong> <button type="button" id="change-id" class="subtle">{ tr(lang, "ändern", "change") }</button></p>
+								<div class="join-fields">
+									<label class="pin-field">PIN<input id="quiz-pin" name="pin" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="off" type="password" required/></label>
+									<label>{ tr(lang, "Dein Spielername", "Your player name") }<input id="player-name" name="name" maxlength="40" autocomplete="nickname" required/></label>
+								</div>
+								<button id="join-submit">{ tr(lang, "Beitreten →", "Join →") }</button>
+								<p class="muted">{ tr(lang, "Für den Wiedereinstieg denselben Browser verwenden. Der Moderator kann einen verlorenen Namen zurücksetzen.", "Use the same browser to reconnect. The moderator can reset a lost name.") }</p>
+							</div>
+						</form>
 					</section>
 				} else if mode == "admin" {
 					@Admin(lang, qid)
@@ -48,11 +64,23 @@ templ Page(lang, mode, qid string) {
 				}
 			</main>
 			<footer>{ tr(lang, "Nur für dieses Team-Quiz. Fotos und Namen werden mit dem Quiz gelöscht.", "For this team quiz only. Photos and names are deleted with the quiz.") }</footer>
-			<dialog id="qr-dialog" class="qr-dialog">
-				<div class="row spread"><h2>{ tr(lang, "Quiz per QR-Code teilen", "Share quiz QR code") }</h2><button id="close-qr" class="secondary">{ tr(lang, "Schließen", "Close") }</button></div>
-				<div class="qr-enlarged"><img id="qr-large" width="320" height="320" alt={ tr(lang, "Vergrößerter QR-Code zum Quiz", "Enlarged quiz QR code") }/></div>
-				<div class="row"><button id="copy-qr">{ tr(lang, "QR-Code kopieren", "Copy QR image") }</button><a id="download-qr" class="button secondary" download="quiz-qr.png">{ tr(lang, "Bild speichern", "Save image") }</a></div>
-				<p id="qr-status" role="status"></p>
+			<dialog id="qr-dialog" class="qr-dialog" aria-labelledby="share-title">
+				<div class="row spread"><h2 id="share-title">{ tr(lang, "Quiz teilen", "Share quiz") }</h2><button id="close-qr" class="secondary">{ tr(lang, "Schließen", "Close") }</button></div>
+				<div class="share-layout">
+					<div class="qr-enlarged"><img id="qr-large" width="320" height="320" alt={ tr(lang, "Vergrößerter QR-Code zum Direktlink", "Enlarged QR code for the direct link") }/></div>
+					<div class="share-details">
+						<p id="share-quiz-title" class="share-quiz-title"></p>
+						<dl class="credentials">
+							<div><dt>{ tr(lang, "Quiz-ID", "Quiz ID") }</dt><dd id="share-id" class="credential"></dd></div>
+							<div id="share-pin-row" hidden><dt>PIN</dt><dd id="share-pin" class="credential"></dd></div>
+						</dl>
+						<p class="share-link"><a id="share-link" target="_blank" rel="noopener"></a></p>
+						<button id="copy-share">{ tr(lang, "Kopieren", "Copy") }</button>
+						<p id="qr-status" role="status"></p>
+					</div>
+				</div>
+				<label class="visually-hidden" for="share-text">{ tr(lang, "Text zum Einfügen in den Chat", "Text to paste into the chat") }</label>
+				<textarea id="share-text" class="share-text" rows="4" readonly></textarea>
 			</dialog>
 		</body>
 	</html>
@@ -98,15 +126,12 @@ templ Game(lang, mode, qid string) {
 					<p id="overview-phase" class="muted"></p>
 				</div>
 				<figure class="share-qr">
-					<button type="button" class="qr-trigger" data-qr aria-label={ tr(lang, "QR-Code vergrößern", "Enlarge QR code") }>
-						if mode == "moderate" {
-							<img id="overview-qr" src={ "/public/quizzes/" + qid + "/qr?include_pin=1" } width="160" height="160" alt={ tr(lang, "Einladungs-QR-Code", "Invitation QR code") }/>
-						} else {
-							<img id="overview-qr" src={ "/public/quizzes/" + qid + "/qr" } width="160" height="160" alt={ tr(lang, "QR-Code zum Beitrittslink dieses Quiz", "QR code for this quiz's join link") }/>
-						}
+					<button type="button" class="qr-trigger" data-qr={ qid } aria-label={ tr(lang, "QR-Code vergrößern", "Enlarge QR code") }>
+						<img id="overview-qr" src={ "/public/quizzes/" + qid + "/qr" } width="160" height="160" alt={ tr(lang, "QR-Code zum Direktlink dieses Quiz", "QR code for this quiz's direct link") }/>
 					</button>
 					<figcaption>{ tr(lang, "Scannen & mitspielen", "Scan & join") }</figcaption>
-					<a data-join-link href={ "/play/" + qid }>{ tr(lang, "Teilnahmelink", "Join link") }</a>
+					<p class="share-ids">{ tr(lang, "Quiz-ID", "Quiz ID") } <strong id="overview-short-id" class="id-display"></strong></p>
+					<a data-join-link href={ "/play/" + qid }>{ tr(lang, "Direktlink", "Direct link") }</a>
 				</figure>
 			</div>
 			<section class="rules">
@@ -116,17 +141,6 @@ templ Game(lang, mode, qid string) {
 				<p>{ tr(lang, "Du kannst deinen Tipp bis zur Auflösung ändern, auch nach Ablauf der Uhr. Es zählt die Serverzeit deines letzten Tipps.", "Change your guess until reveal, even after the timer expires. The server time of your last guess counts.") }</p>
 			</section>
 			if mode == "play" {
-				<div id="join-panel" class="join-panel" hidden>
-					<form id="join-form">
-						<div class="join-fields">
-							<label>{ tr(lang, "Dein Spielername", "Your player name") }<input id="player-name" name="name" maxlength="40" autocomplete="nickname" required/></label>
-							<label class="pin-field">PIN<input id="quiz-pin" name="pin" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="off" type="password" required/></label>
-							<button>{ tr(lang, "Zum Quiz →", "Enter quiz →") }</button>
-						</div>
-					</form>
-					<p id="invitation-note" class="success" hidden>{ tr(lang, "Einladungslink erkannt – keine PIN-Eingabe nötig.", "Invitation recognized – no PIN entry needed.") }</p>
-					<p class="muted">{ tr(lang, "Für den Wiedereinstieg denselben Browser verwenden. Der Moderator kann einen verlorenen Namen zurücksetzen.", "Use the same browser to reconnect. The moderator can reset a lost name.") }</p>
-				</div>
 				<div id="entry-actions" hidden>
 					<p id="joined-as" class="joined-as"></p>
 					<button id="enter-quiz">{ tr(lang, "Zum Quiz →", "Enter quiz →") }</button>
@@ -205,17 +219,19 @@ templ Admin(lang, qid string) {
 						<label>{ tr(lang, "Quiz-PIN (vier Ziffern)", "Quiz PIN (four digits)") }<input id="edit-pin" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="off" required/></label>
 						<label>{ tr(lang, "Bonus-Sekunden pro Bild", "Bonus seconds per picture") }<input id="edit-bonus" type="number" min="1" max="600" step="1" required/></label>
 					</div>
-					<label class="row"><input id="quiz-open" type="checkbox"/>{ tr(lang, "Geöffnet (auf Startseite sichtbar)", "Open (visible on home page)") }</label>
+					<label class="row"><input id="quiz-open" type="checkbox"/>{ tr(lang, "Beitritt geöffnet", "Joining open") }</label>
 					<p id="settings-status" class="muted" role="status">{ tr(lang, "Änderungen werden automatisch gespeichert.", "Changes are saved automatically.") }</p>
 				</form>
 				<aside class="settings-share">
 					<figure class="share-qr">
-						<button type="button" class="qr-trigger" data-qr aria-label={ tr(lang, "Einladungs-QR vergrößern", "Enlarge invitation QR") }><img id="admin-qr" src={ "/public/quizzes/" + qid + "/qr?include_pin=1" } width="160" height="160" alt={ tr(lang, "QR-Code mit geschütztem Einladungscode", "QR code with protected invitation code") }/></button>
-						<figcaption>{ tr(lang, "Beitritt ohne sichtbare PIN über den Einladungscode.", "Join using an invitation code without exposing the PIN.") }</figcaption>
+						<button type="button" class="qr-trigger" data-qr={ qid } aria-label={ tr(lang, "Teilen-Dialog mit QR-Code öffnen", "Open share dialog with QR code") }><img id="admin-qr" src={ "/public/quizzes/" + qid + "/qr" } width="160" height="160" alt={ tr(lang, "QR-Code zum Direktlink", "QR code for the direct link") }/></button>
+						<figcaption>{ tr(lang, "Der QR-Code enthält nur den Direktlink, nie die PIN.", "The QR code contains the direct link only, never the PIN.") }</figcaption>
 					</figure>
-					<label for="share-link">{ tr(lang, "Teilnahmelink mit Einladungscode", "Join link with invitation code") }</label>
-					<input id="share-link" readonly/>
-					<button id="copy-share" class="secondary">{ tr(lang, "Link kopieren", "Copy link") }</button>
+					<dl class="credentials">
+						<div><dt>{ tr(lang, "Quiz-ID", "Quiz ID") }</dt><dd id="admin-short-id" class="credential"></dd></div>
+						<div><dt>PIN</dt><dd id="admin-pin" class="credential"></dd></div>
+					</dl>
+					<button type="button" data-qr={ qid } class="secondary">{ tr(lang, "Teilen …", "Share …") }</button>
 				</aside>
 				</div>
 				<div class="row">

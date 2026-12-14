@@ -64,6 +64,10 @@ func OpenStore(dir string) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("migrate quiz settings: %w", err)
 	}
+	if err := store.migrateShortIDs(); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("migrate short quiz IDs: %w", err)
+	}
 	return store, nil
 }
 
@@ -190,6 +194,11 @@ func (s *Store) Get(id string) (*Quiz, error) {
 
 func (s *Store) Save(q *Quiz) (err error) {
 	q.defaults()
+	if q.ShortID == "" {
+		if q.ShortID, err = s.freshShortID(); err != nil {
+			return err
+		}
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -219,7 +228,7 @@ func (s *Store) Save(q *Quiz) (err error) {
 			return err
 		}
 	}
-	if err = exec("INSERT INTO quiz(id,data) VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data", q.QuizMeta, q.ID); err != nil {
+	if err = exec("INSERT INTO quiz(id,short_id,data) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data", q.QuizMeta, q.ID, q.ShortID); err != nil {
 		return err
 	}
 	for _, p := range q.Persons {

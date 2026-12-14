@@ -2,7 +2,9 @@ package quiz
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -184,35 +186,43 @@ func TestModeratorOriginalRequiresResolvedCurrentRound(t *testing.T) {
 	f.request(f.admin, "GET", original, nil, nil, 404)
 }
 
-func TestPINSharingIsAvailableOnlyToAuthorizedViewers(t *testing.T) {
+func TestShareTextCarriesPINOnlyForAdmins(t *testing.T) {
 	f := newFixture(t)
-	f.api("PUT", "/quizzes/"+f.quiz.ID, map[string]bool{"open": true}, 200, &f.quiz)
+	f.api("PUT", "/quizzes/"+f.quiz.ID, map[string]any{"open": true, "pin": "0123", "title": "Team <Quiz> & Co"}, 200, &f.quiz)
 	base := "/public/quizzes/" + f.quiz.ID
+	link := f.http.URL + "/q/" + f.quiz.ShortID
+	var share ShareInfo
+	f.api("GET", "/quizzes/"+f.quiz.ID+"/share", nil, 200, &share)
+	want := "Quiz: Team <Quiz> & Co\nLink: " + link + "\nQuiz-ID: " + f.quiz.ShortID + "\nPIN: 0123"
+	if share.Text != want || share.PIN != "0123" || share.URL != link || share.ShortID != f.quiz.ShortID {
+		t.Fatalf("admin share text:\n%s\nwant:\n%s", share.Text, want)
+	}
+	if !strings.Contains(share.HTML, `<a href="`+link+`">`) || !strings.Contains(share.HTML, "Team &lt;Quiz&gt; &amp; Co") ||
+		strings.Contains(share.HTML, "<Quiz>") || !strings.Contains(share.HTML, "PIN: <strong>0123</strong>") {
+		t.Fatalf("admin share HTML is not safe, clickable markup: %s", share.HTML)
+	}
+	f.request(f.admin, "GET", "/admin/api/quizzes/"+f.quiz.ID+"/share", nil, nil, 401)
+	loginAdmin(f)
+	f.request(f.admin, "GET", "/admin/api/quizzes/"+f.quiz.ID+"/share", nil, nil, 200)
+
 	guest := testClient(t)
-	f.request(guest, "GET", base+"/share", nil, nil, 403)
-	f.request(guest, "GET", base+"/qr?include_pin=1", nil, nil, 403)
-	var info QuizOverview
-	if err := json.Unmarshal(f.request(guest, "GET", base, nil, nil, 200), &info); err != nil {
-		t.Fatal(err)
-	}
-	if info.CanSharePIN || info.JoinURL != "" {
-		t.Fatal("guest received invitation PIN")
-	}
+	f.request(guest, "GET", base+"/share", nil, nil, 404)
 	player := f.openAndJoin("Player")
-	if err := json.Unmarshal(f.request(player, "GET", base, nil, nil, 200), &info); err != nil {
-		t.Fatal(err)
+	for _, client := range []*http.Client{player, f.admin} {
+		raw := f.request(client, "GET", base+"/share", nil, nil, 200)
+		if bytes.Contains(raw, []byte("0123")) || bytes.Contains(raw, []byte(`"pin"`)) {
+			t.Fatalf("public share leaked the PIN: %s", raw)
+		}
+		var public ShareInfo
+		if err := json.Unmarshal(raw, &public); err != nil || strings.Contains(public.Text, "PIN") || !strings.Contains(public.Text, link) {
+			t.Fatalf("public share text: %v %s", err, raw)
+		}
 	}
-	if !info.CanSharePIN || !strings.Contains(info.JoinURL, "#invite=") {
-		t.Fatal("authorized join link lacks invitation")
-	}
-	f.request(player, "GET", base+"/share", nil, nil, 200)
-	f.request(player, "GET", base+"/qr?include_pin=1", nil, nil, 200)
-	if info.PlayerCount != 1 {
-		t.Fatal("overview does not count joined participants")
-	}
+	// The link does not depend on the PIN, so rotating it keeps every shared link valid.
 	f.api("PUT", "/quizzes/"+f.quiz.ID, map[string]string{"pin": "0987"}, 200, &f.quiz)
-	if link := f.state(player).JoinURL; link == info.JoinURL || !strings.Contains(link, "#invite=") {
-		t.Fatal("authorized state did not update invitation after PIN change")
+	f.api("GET", "/quizzes/"+f.quiz.ID+"/share", nil, 200, &share)
+	if share.URL != link || share.PIN != "0987" {
+		t.Fatalf("share after PIN change: %+v", share)
 	}
 }
 
@@ -231,15 +241,16 @@ func TestOverviewCountsPlayersInsteadOfPhotoPersons(t *testing.T) {
 	}
 	var info QuizOverview
 	guest := testClient(t)
+	token := map[string]string{"Authorization": "Bearer " + f.app.config.APIToken}
 	base := "/public/quizzes/" + f.quiz.ID
-	if err := json.Unmarshal(f.request(guest, "GET", base, nil, nil, 200), &info); err != nil {
+	if err := json.Unmarshal(f.request(guest, "GET", base, nil, token, 200), &info); err != nil {
 		t.Fatal(err)
 	}
 	if info.PlayerCount != 5 || info.MaxPlayers != 30 || info.PersonCount != 3 {
 		t.Fatalf("incorrect overview counts: %+v", info)
 	}
 	f.api("DELETE", "/quizzes/"+f.quiz.ID+"/participants/"+firstID, nil, 200, nil)
-	if err := json.Unmarshal(f.request(guest, "GET", base, nil, nil, 200), &info); err != nil || info.PlayerCount != 4 {
+	if err := json.Unmarshal(f.request(guest, "GET", base, nil, token, 200), &info); err != nil || info.PlayerCount != 4 {
 		t.Fatal("removed participant still counted")
 	}
 }

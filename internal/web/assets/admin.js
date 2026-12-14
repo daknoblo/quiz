@@ -74,14 +74,14 @@
   });
   const updateShare = async () => {
     const share = await api(base + "/share");
-    $("share-link").value = share.url;
+    $("admin-short-id").textContent = share.short_id;
+    $("admin-pin").textContent = share.pin;
     document.querySelectorAll("[data-join-link]").forEach((a) => { a.href = share.url; a.removeAttribute("aria-disabled"); });
-    $("admin-qr").src = `/public/quizzes/${qid}/qr?include_pin=1&v=${Date.now()}`;
   };
   const refresh = async () => {
     if (!qid) {
       const quizzes = await api("/admin/api/quizzes");
-      $("admin-list").replaceChildren(...quizzes.map((q) => quizCard(q, t("Verwalten →", "Manage →"), `/admin/quizzes/${q.id}`, true)));
+      $("admin-list").replaceChildren(...quizzes.map((q) => quizCard(q, t("Verwalten →", "Manage →"), `/admin/quizzes/${q.id}`)));
       return;
     }
     quiz = await api(base);
@@ -266,12 +266,6 @@
     bindSave($("edit-bonus"), "setting:bonus", async () => { quiz = await api(base, "PUT", { bonus_seconds: Number($("edit-bonus").value) }); });
     bindSave($("quiz-open"), "setting:open", async () => { quiz = await api(base, "PUT", { open: $("quiz-open").checked }); }, true);
   }
-  $("copy-share")?.addEventListener("click", run(async () => {
-    await flushSaves();
-    if (!navigator.clipboard?.writeText) throw new Error(t("Kopieren nicht unterstützt; den Link im Textfeld manuell kopieren.", "Clipboard unavailable; copy the link from the text field."));
-    await navigator.clipboard.writeText($("share-link").value);
-    $("settings-status").textContent = t("Teilnahmelink mit geschütztem Einladungscode kopiert.", "Join link with protected invitation code copied.");
-  }));
   const reset = async (action) => {
     const message = action === "restart"
       ? t("Aktuelle Bildrunde neu starten? Ihre Antworten und Punkte werden gelöscht, die Uhr beginnt neu.", "Restart this picture round? Its answers and points are deleted and the timer restarts.")

@@ -38,6 +38,7 @@ dem eigenen VPS hinter Cloudflare.
 | E16 | Betrieb | Nur HTTP im Container; TLS übernimmt Cloudflare. VPS ist **amd64** → Image nur für linux/amd64. |
 | E17 | Schutz vor Schummeln | Teilnehmer sind IT-affin. Die Lösung darf vor der Auflösung **auf keinem Weg** zum Client gelangen (siehe Epic 6). |
 | E18 | Quiz-PIN und Neustarts | Owner-Erweiterung 2026-12-07: verpflichtende vierstellige PIN; autorisierte Links/QR verwenden einen HMAC-geschützten Einladungscode statt einer lesbaren PIN. Anonyme Besucher erhalten keinen Zugangscode. Rundenneustart löscht nur deren Wertung; kompletter Reset löscht alle Antworten/Punkte und behält Teilnehmer in der Lobby. |
+| E19 | Beitritt nur mit Quiz-ID und PIN | Owner-Erweiterung 2026-12-14: keine öffentliche Quiz-Liste; kurze zufällige Quiz-ID (`ABC-DEF`) je Quiz; Beitritt immer mit ID + PIN, Direktlink `/q/<ID>` ohne PIN; Einladungscodes entfallen; Teilen-Dialog mit einem Kopieren-Button; Rate-Limits zählen nur Fehlversuche je echter Client-IP (vertrauenswürdiger Proxy), je Quiz zusätzlich ein Gesamtdeckel. |
 | E19 | Auflösung und Finale | Eigener Tipp, Richtigkeit, Zeit (auch falsch), Punkte und Ergebnis-Emoji nach Auflösung. Moderator darf erst dann Original und Spielbild umschalten. Im Finale rangweise Freigabe vom letzten bis zum ersten Platz, Gleichstände gemeinsam; verdeckte Ergebnisse bleiben serverseitig verborgen. |
 | E20 | Logo | Owner-Erweiterung 2026-12-07: gemeinsames lokales „q/“-SVG als Logo im bestehenden Header und als skalierbares Browser-Tab-Icon. |
 
