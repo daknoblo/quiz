@@ -4,14 +4,14 @@ Stand: 2026-12-07 · Status: MVP inklusive UI-/Beitrittsüberarbeitung umgesetzt
 
 ## Ziel
 
-Ein Kahoot-ähnliches **Bilderrätsel fürs Team**. Kolleg:innen schicken alte Fotos
+Ein Kahoot-ähnliches **Bilderrätsel fürs Team**. Teammitglieder schicken alte Fotos
 (z. B. Kinderfotos) mit optionalem Begleittext. Der Admin lädt sie hoch, deckt
 Gesichter bei Bedarf mit Smileys ab und moderiert das Quiz live. Alle Teilnehmer
 raten gleichzeitig, wer auf dem Bild ist. Am Ende gibt es eine Rangliste aus
 Treffern und Tempo.
 
 Auslieferung als **Docker-Image**, gebaut per GitHub-Actions-Pipeline, gehostet auf
-dem eigenen VPS hinter Cloudflare.
+einem eigenen Server hinter Cloudflare.
 
 ## Entscheidungen
 
@@ -35,7 +35,7 @@ dem eigenen VPS hinter Cloudflare.
 | E13 | Datenschutz | Quiz löschen löscht **alle** zugehörigen Daten: Bilder, Texte, Personen, Teilnehmer, Antworten. |
 | E14 | API | Vollständig: alles, was die UI kann (Quiz, Personen, Bilder, Sticker, Steuerung, Löschen). Bearer-Token aus Umgebungsvariable. |
 | E15 | Sprache | Deutsch (Standard), Englisch umschaltbar per Flagge. |
-| E16 | Betrieb | Nur HTTP im Container; TLS übernimmt Cloudflare. VPS ist **amd64** → Image nur für linux/amd64. |
+| E16 | Betrieb | Nur HTTP im Container; TLS übernimmt Cloudflare. Der erste Zielserver war amd64; seit 1.0.0 gibt es das Image für linux/amd64 und linux/arm64. |
 | E17 | Schutz vor Schummeln | Teilnehmer sind IT-affin. Die Lösung darf vor der Auflösung **auf keinem Weg** zum Client gelangen (siehe Epic 6). |
 | E18 | Quiz-PIN und Neustarts | Owner-Erweiterung 2026-12-07: verpflichtende vierstellige PIN; autorisierte Links/QR verwenden einen HMAC-geschützten Einladungscode statt einer lesbaren PIN. Anonyme Besucher erhalten keinen Zugangscode. Rundenneustart löscht nur deren Wertung; kompletter Reset löscht alle Antworten/Punkte und behält Teilnehmer in der Lobby. |
 | E19 | Beitritt nur mit Quiz-ID und PIN | Owner-Erweiterung 2026-12-14: keine öffentliche Quiz-Liste; kurze zufällige Quiz-ID (`ABC-DEF`) je Quiz; Beitritt immer mit ID + PIN, Direktlink `/q/<ID>` ohne PIN; Einladungscodes entfallen; Teilen-Dialog mit einem Kopieren-Button; Rate-Limits zählen nur Fehlversuche je echter Client-IP (vertrauenswürdiger Proxy), je Quiz zusätzlich ein Gesamtdeckel. |
@@ -53,7 +53,7 @@ Damit gewinnt immer, wer mehr richtig hat. Die Trefferzahl wird separat zuerst
 verglichen: Die Formel allein garantiert dies über mehrere Runden nicht.
 Tempo entscheidet erst bei gleicher Trefferzahl.
 
-## Technik (wie in enhancer / waim / ai-ui / forecast-tool)
+## Technik (wie in waim / ai-ui / forecast-tool)
 
 - **Go 1.27.x**, `net/http` (+ ggf. `chi`), serverseitig gerendert mit **templ** (wie waim), wenig JS.
 - **SQLite** (`modernc.org/sqlite`, ohne CGO), Bilder als Dateien im Datenverzeichnis.
@@ -62,26 +62,25 @@ Tempo entscheidet erst bei gleicher Trefferzahl.
 - **Sticker-Editor**: Overlays (Emoji, Position, Größe, Drehung optional) werden als
   Daten gespeichert. Der Server rendert daraus das **Spielbild** und liefert
   Teilnehmern **nie das Original** aus (sonst per DevTools aufdeckbar).
-- **Image**: Multi-Stage-Build, `gcr.io/distroless/static:nonroot`, nur linux/amd64.
+- **Image**: Multi-Stage-Build, `gcr.io/distroless/static:nonroot`, linux/amd64 und linux/arm64.
 - **Konfiguration** (Präfix `QUIZ_`):
   `QUIZ_ADDR`, `QUIZ_DATA_DIR`, `QUIZ_ADMIN_PASSWORD`, `QUIZ_API_TOKEN`, `QUIZ_BASE_URL` (optional), `TZ`.
   Start verweigern, wenn Passwort/Token fehlen oder zu kurz sind.
 
 ## Voraussetzungen und Prüfpunkte vor dem Start
 
-- [x] **ghcr.io-Image ist privat** (privates Repo). Der VPS braucht `docker login ghcr.io`
-      mit einem PAT (nur `read:packages`). Alternativ Paket später öffentlich stellen.
-- [x] **Kein Code-/Secret-Scanning im privaten Repo** (kein GHAS): kein CodeQL-Workflow,
-      Trivy-Ergebnis nicht als SARIF hochladen, sondern als Tabelle im Log und
-      Build bei kritischen/hohen Funden abbrechen. Kein Branch-Schutz verfügbar.
-- [x] **Actions-Minuten** für private Repos begrenzt (2000/Monat frei): nur amd64 bauen
-      (kein QEMU). Laut Umsetzungsauftrag Veröffentlichung auf `develop`/`main`
-      sowie Versionstags; die frühere Einschränkung „nur auf Tag“ ist damit ersetzt.
-- [x] **VPS-Architektur**: amd64.
+- [x] **ghcr.io-Image**: anfangs privat (Login mit PAT `read:packages`); mit dem öffentlichen
+      Repository kann das Paket öffentlich gestellt werden (dann kein Login nötig).
+- [x] **Code-/Secret-Scanning**: im privaten Repo nicht verfügbar (kein GHAS), deshalb Trivy
+      als Tabelle im Log mit Abbruch bei kritischen/hohen Funden. Mit dem öffentlichen
+      Repository kommen CodeQL, Secret-Scanning und Branch-Schutz hinzu.
+- [x] **Actions-Minuten** für private Repos waren begrenzt: anfangs nur amd64. Veröffentlicht
+      wird auf `develop`/`main` sowie bei Versionstags.
+- [x] **Server-Architektur**: amd64; das Image läuft zusätzlich auf arm64.
 - [x] **Cloudflare**: SSE-Pfad nicht cachen (`Cache-Control: no-store`), Bild-URLs
       `private, no-store`; Upload-Limit 100 MB pro Request (Free-Plan) reicht.
-- [x] **Einwilligung** der Kolleg:innen für die Fotos (Hinweis in README; Bilder nur im Quiz-Kontext).
-      Der README-Hinweis ist umgesetzt; tatsächliche Einwilligungen holt der Owner
+- [x] **Einwilligung** der abgebildeten Personen für die Fotos (Hinweis in README; Bilder nur im
+      Quiz-Kontext). Der Hinweis ist umgesetzt; die Einwilligungen holt der Betreiber
       vor dem ersten Einsatz ein, sie können nicht automatisiert bestätigt werden.
 - [x] **EXIF entfernen** beim Upload (GPS, Kamera, Datum) und Bilder auf max. ~2000 px verkleinern.
 
