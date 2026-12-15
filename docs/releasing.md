@@ -36,8 +36,10 @@ Fehlerbehebungen, Minor für abwärtskompatible Funktionen, Major für inkompati
    Multi-Arch-Image mit SBOM und Provenance, scannt es mit Trivy (HIGH/CRITICAL
    brechen ab), testet es im Container-Smoke, veröffentlicht `X.Y.Z` und `X.Y` und
    legt das **GitHub Release** an.
-5. Danach `develop` mit `main` abgleichen (`git merge main`), damit beide Branches
-   dieselbe Basis haben.
+5. Danach `develop` mit `main` abgleichen, damit beide Branches dieselbe Basis haben.
+   Das Repository löscht Branches nach dem Merge automatisch, also auch `develop`
+   nach dem Release-Pull-Request: Dann `develop` neu anlegen
+   (`git push origin origin/main:refs/heads/develop`) bzw. `git merge main`.
 
 Fehlerhafte Tags nicht verschieben: Das Release löschen und eine neue Patch-Version
 veröffentlichen.
