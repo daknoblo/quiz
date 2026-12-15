@@ -24,6 +24,7 @@ func (s *Server) endpoint(fn endpoint) http.HandlerFunc {
 func (s *Server) manageRoutes() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /quizzes", s.endpoint(s.listQuizzes))
+	m.HandleFunc("GET /stats", s.endpoint(s.stats))
 	m.HandleFunc("POST /quizzes", s.endpoint(s.createQuiz))
 	m.HandleFunc("GET /quizzes/{quiz}", s.endpoint(s.getQuiz))
 	m.HandleFunc("GET /quizzes/{quiz}/share", s.endpoint(s.adminShare))
