@@ -102,6 +102,11 @@ func TestShareDialogOffersTileAndStaysCSPStrict(t *testing.T) {
 			t.Errorf("admin page lacks %s", want)
 		}
 	}
+	row := page[strings.Index(page, `href="/moderate/`):]
+	row = row[:strings.Index(row, `id="delete-quiz"`)]
+	if !strings.Contains(row, "Teilen …") || strings.Contains(page, "Teilnahmelink") || strings.Index(row, "Teilen …") > strings.Index(row, `id="restart-round"`) {
+		t.Error("the admin button row offers Share next to Moderation and no join link")
+	}
 	if !strings.Contains(page, "/assets/tile.js") || strings.Index(page, "/assets/tile.js") > strings.Index(page, "/assets/app.js") {
 		t.Error("tile.js must be loaded before app.js")
 	}
