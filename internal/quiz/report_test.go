@@ -110,7 +110,7 @@ func TestReportRequiresAdminAndFinishedQuiz(t *testing.T) {
 	f.request(player, "GET", "/play/"+f.quiz.ID, nil, nil, 200)
 	for _, page := range []string{"/play/" + f.quiz.ID, "/assets/app.js"} {
 		raw := f.request(player, "GET", page, nil, nil, 200)
-		if bytes.Contains(raw, []byte("open-report")) && page == "/play/"+f.quiz.ID {
+		if bytes.Contains(raw, []byte("download-report")) && page == "/play/"+f.quiz.ID {
 			t.Fatal("participants must not get the report button")
 		}
 	}
@@ -125,7 +125,7 @@ func TestReportContainsEveryPictureGuessAndTheRanking(t *testing.T) {
 		t.Fatalf("status %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
 	csp := resp.Header.Get("Content-Security-Policy")
-	if !strings.Contains(resp.Header.Get("Cache-Control"), "no-store") || !strings.Contains(csp, "script-src 'self'") || !strings.Contains(csp, "img-src data:") ||
+	if !strings.Contains(resp.Header.Get("Cache-Control"), "no-store") || strings.Contains(csp, "script-src") || !strings.Contains(csp, "img-src data:") ||
 		strings.Contains(csp, "unsafe-eval") || strings.Contains(csp, "connect-src") || strings.Contains(csp, "frame-ancestors 'none'") == false {
 		t.Fatalf("headers: %v", resp.Header)
 	}
@@ -210,11 +210,11 @@ func TestReportDownloadAndLanguage(t *testing.T) {
 	token := map[string]string{"Authorization": "Bearer " + f.app.config.APIToken}
 	path := "/api/v1/quizzes/" + f.quiz.ID + "/report"
 	resp, view := f.reportResponse(f.admin, path, token)
-	if resp.Header.Get("Content-Disposition") != "" || !strings.Contains(view, `id="print-report"`) || !strings.Contains(view, `/assets/report.js`) || !strings.Contains(view, `?download=1`) {
-		t.Fatal("the browser view offers print and download")
+	if resp.Header.Get("Content-Disposition") != "" || !strings.Contains(view, `href="report.pdf"`) || !strings.Contains(view, `?download=1`) || strings.Contains(view, "<script") {
+		t.Fatal("the browser view offers the PDF and the HTML download, and needs no script")
 	}
 	resp, file := f.reportResponse(f.admin, path+"?download=1", token)
-	if !strings.HasPrefix(resp.Header.Get("Content-Disposition"), "attachment; filename=\"quiz-") || strings.Contains(file, "<script") || strings.Contains(file, "print-report") ||
+	if !strings.HasPrefix(resp.Header.Get("Content-Disposition"), "attachment; filename=\"quiz-") || strings.Contains(file, "<script") || strings.Contains(file, "report.pdf") ||
 		!strings.Contains(file, "data:image/jpeg;base64,") || !strings.Contains(file, "<style>") {
 		t.Fatalf("download must be a standalone file: %s", resp.Header.Get("Content-Disposition"))
 	}

@@ -6,13 +6,12 @@
 <meta name="robots" content="noindex, nofollow">
 <title>{{.Title}} · {{.T "Abschlussbericht" "Final report"}}</title>
 <style>{{.CSS}}</style>
-{{if .Interactive}}<script src="/assets/report.js" defer></script>{{end}}
 </head>
 <body>
 {{if .Interactive}}
 <div class="toolbar no-print">
-  <p><strong>{{.T "Vertraulich – enthält Originalfotos" "Confidential – contains original photos"}}</strong> · {{.T "Zum Speichern als PDF im Druckdialog „Als PDF speichern“ wählen." "To save as PDF, choose “Save as PDF” in the print dialog."}}</p>
-  <button type="button" id="print-report">{{.T "Drucken / Als PDF speichern" "Print / Save as PDF"}}</button>
+  <p><strong>{{.T "Vertraulich – enthält Originalfotos" "Confidential – contains original photos"}}</strong> · {{.T "Für Druck und Ablage das PDF herunterladen: ohne Browser-Kopf- und Fußzeilen, mit Seitenzahlen." "For printing and filing, download the PDF: no browser headers or footers, with page numbers."}}</p>
+  <a class="button" href="report.pdf">{{.T "PDF herunterladen" "Download PDF"}}</a>
   <a class="button" href="?download=1">{{.T "Als HTML herunterladen" "Download as HTML"}}</a>
 </div>
 {{end}}
@@ -35,7 +34,7 @@
     {{if .Skipped}}<p class="badge">{{$.T "Runde übersprungen – nicht gewertet" "Round skipped – not scored"}}</p>{{end}}
   </header>
   <figure>
-    {{if .Image}}<img src="{{.Image}}" alt="{{$.T "Originalbild von" "Original picture of"}} {{.Name}}">{{else}}<p class="muted">{{$.T "Bild nicht verfügbar" "Picture unavailable"}}</p>{{end}}
+    {{if .Picture.JPEG}}<img src="{{.Picture.URI}}" alt="{{$.T "Originalbild von" "Original picture of"}} {{.Name}}">{{else}}<p class="muted">{{$.T "Bild nicht verfügbar" "Picture unavailable"}}</p>{{end}}
   </figure>
   {{if .Text}}<blockquote>{{.Text}}</blockquote>{{end}}
   {{if not .Skipped}}<p class="count"><strong>{{.Correct}} {{$.T "von" "of"}} {{.Total}}</strong> {{$.T "richtig" "correct"}}</p>{{end}}

@@ -183,20 +183,25 @@ kennt, sieht weder Titel noch Teilnehmerzahlen noch sonst etwas über ein Quiz.
    teilen sich Tipps den Platz und stehen alphabetisch). Teilnehmer sehen zusätzlich ihr eigenes Ergebnis der Runde
    (richtig/falsch, Zeit, Punkte), aber keinen Gesamtplatz. Die Gesamt-Rangliste
    erscheint erst in der Siegerehrung.
-8. **Abschlussbericht:** In der Siegerehrung erzeugt **„Bericht erstellen“**
+8. **Abschlussbericht:** In der Siegerehrung lädt **„PDF herunterladen“**
    (nur Moderation/Admin, nach dem letzten aufgedeckten Platz; nie für Teilnehmer)
-   eine druckoptimierte Seite in einem neuen Tab: Deckblatt (Titel, Datum,
-   Teilnehmer, Bilder), je Bild eine Seite mit dem Originalbild ohne Sticker,
-   richtigem Namen, Begleittext und den Tipps aller Teilnehmer (richtig vor
-   falsch, dann nach Zeit, „Kein Tipp“ ebenfalls; übersprungene Runden sind
-   gekennzeichnet), zuletzt Podest und vollständige Rangliste. Drucken bzw. „Als
-   PDF speichern“ übernimmt der Browser (`@media print`, A4, Seitenumbrüche);
-   „Als HTML herunterladen“ liefert dieselbe Seite als Datei mit eingebetteten
-   Bildern. Der Bericht enthält Originalfotos und ist deshalb auf jeder Seite als
-   „Vertraulich – enthält Originalfotos“ markiert, `no-store` und nur mit
-   Admin-Session oder API-Token abrufbar, erst nach Quizende. Die Bilder sind auf
-   höchstens 1600 px verkleinert und als JPEG eingebettet; die Seite braucht keine
-   externen Ressourcen.
+   den Bericht als A4-PDF: Deckblatt (Titel, Datum, Teilnehmer, Bilder), je Bild
+   eine Seite mit dem Originalbild ohne Sticker, richtigem Namen, Begleittext und
+   den Tipps aller Teilnehmer (richtig vor falsch, dann nach Zeit, „Kein Tipp“
+   ebenfalls; übersprungene Runden sind gekennzeichnet), zuletzt Podest und
+   vollständige Rangliste. Lange Tipp-Tabellen laufen auf Folgeseiten weiter und
+   wiederholen den Tabellenkopf. Der Server erzeugt das PDF selbst (reines Go, keine
+   Browser- oder CGO-Abhängigkeit): Es enthält **nur** den Bericht und unten mittig
+   „Seite x von y“ – keine URL, kein Datum und keinen Titel, die ein Browser beim
+   Drucken ergänzt, und es hängt nicht von Druckeinstellungen ab. Die Bilder werden
+   für den Bericht als JPEG auf höchstens 1600 px bzw. 400 dpi der gedruckten Größe
+   verkleinert (Qualität 85, bei Bedarf abgesenkt, insgesamt rund 7 MB Bildbudget,
+   Metadaten wie GPS entfallen); die Originale im Speicher bleiben unverändert.
+   18 Fotos ergeben etwa 4–5 MB (selbst 18 extrem verrauschte Fotos bleiben bei rund
+   6,5 MB). Jede Seite trägt „Vertraulich – enthält Originalfotos“; abrufbar nur mit
+   Admin-Session oder API-Token und erst nach Quizende, `Cache-Control: no-store`.
+   Eine HTML-Fassung desselben Inhalts liefert `GET …/report` (Vorschau mit Links
+   zum PDF und zum HTML-Download, ohne Skript).
 
 Die Personenliste ist in jeder Runde gleich und alphabetisch sortiert. Personen,
 Bilder, Zuordnungen und Sticker werden beim Start eingefroren; so kann die Liste
@@ -402,7 +407,7 @@ Unberechtigte Zugriffe auf Originale und Admin-Vorschaubilder liefern bewusst
 | Geschützte Admin-Bilder | `GET …/images/{image}/original` (ohne Sticker), `GET …/images/{image}/thumbnail` (Vorschau **mit** Stickern) |
 | Sticker | `GET/POST/PUT …/images/{image}/stickers`, `GET/PUT/DELETE …/stickers/{sticker}` |
 | Moderation | `POST …/control/{start\|next\|advance\|back\|reveal\|skip\|stop\|restart\|reset\|reveal-result}` (`advance` = „Nächstes Bild“: offene Runde überspringen, im Rückblick vorwärts, sonst `next`; `back` = vorheriges Bild im Rückblick, `view_round` im Quiz-JSON) |
-| Ergebnisse/Teilnahme | `GET …/results`, `GET …/results/{participant}`, `GET …/report` (Abschlussbericht als druckoptimiertes HTML mit eingebetteten Originalbildern, nur nach Quizende, `?download=1` als Datei), `GET …/participants`, `DELETE …/participants/{participant}` |
+| Ergebnisse/Teilnahme | `GET …/results`, `GET …/results/{participant}`, `GET …/report.pdf` (Abschlussbericht als kompaktes A4-PDF mit Seitenzahlen, nur nach Quizende), `GET …/report` (dasselbe als HTML mit eingebetteten Originalbildern, `?download=1` als Datei), `GET …/participants`, `DELETE …/participants/{participant}` |
 
 Personen und Bilder sind unabhängig: Eine Person kann nur Antwortoption sein
 (ohne Bild) oder ein oder mehrere Bilder haben.
@@ -481,8 +486,8 @@ curl --fail-with-body "$QUIZ_BASE_URL/api/v1/quizzes/$QUIZ_ID/images" \
   -F "person_id=$PERSON_ID" -F 'text=Ein altes Foto' -F 'file=@foto.jpg'
 curl --fail-with-body "$QUIZ_BASE_URL/api/v1/quizzes/$QUIZ_ID/control/start" \
   -H "Authorization: Bearer $QUIZ_API_TOKEN" -X POST
-# Nach Quizende: Abschlussbericht (HTML mit eingebetteten Originalbildern, vertraulich) als Datei laden:
-curl --fail-with-body -o bericht.html "$QUIZ_BASE_URL/api/v1/quizzes/$QUIZ_ID/report?download=1" \
+# Nach Quizende: Abschlussbericht (PDF mit Originalbildern, vertraulich) als Datei laden:
+curl --fail-with-body -o bericht.pdf "$QUIZ_BASE_URL/api/v1/quizzes/$QUIZ_ID/report.pdf" \
   -H "Authorization: Bearer $QUIZ_API_TOKEN"
 ```
 
@@ -577,8 +582,8 @@ Im Rückblick („Zurück“) zeigen alle Bildschirme nur frühere, bereits aufg
 übersprungene Runden bleiben ohne Bild und Lösung, künftige Runden sind nie erreichbar.
 Der Abschlussbericht enthält die **unverdeckten Originalfotos** und ist deshalb nur mit
 Admin-Session oder API-Token und erst nach Quizende abrufbar, `Cache-Control: no-store`,
-mit eigener Content-Security-Policy ohne externe Ressourcen und dem Hinweis
-„Vertraulich – enthält Originalfotos“ auf jeder Seite. Den heruntergeladenen
+(HTML zusätzlich mit eigener Content-Security-Policy ohne externe Ressourcen) und dem
+Hinweis „Vertraulich – enthält Originalfotos“ auf jeder Seite. Den heruntergeladenen
 Bericht wie die Originale behandeln und nach dem Einsatz löschen.
 
 **Vor dem Upload Einwilligung aller abgebildeten Personen einholen.** Bilder,
@@ -649,3 +654,4 @@ Bewusst nicht enthalten: CSV/JSON-Export als eigenes Feature, Quiz-Duplikation,
 eigene Sticker/Unschärfe-Pinsel, automatische Löschfristen und Sounds/Animationen
 (Q-61–Q-65). Das vollständige MVP steht in [`docs/BACKLOG.md`](docs/BACKLOG.md).
 Lizenz: proprietär, alle Rechte vorbehalten; siehe [`LICENSE`](LICENSE).
+Das PDF bettet die Schriften „Go Regular“ und „Go Bold“ ein (© 2016 Bigelow & Holmes Inc., BSD-3-Clause-artige Go-Fonts-Lizenz, Teil von `golang.org/x/image`).

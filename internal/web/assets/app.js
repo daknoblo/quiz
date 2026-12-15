@@ -543,10 +543,10 @@
         : t("Quiz beendet – danke fürs Mitspielen!", "Quiz finished – thanks for playing!");
     $("score-panel").hidden = onOverview || state.phase !== "finished";
     $("score-title").textContent = t("Siegerehrung · Treffer vor Tempo", "Awards · accuracy before speed");
-    const report = $("open-report");
-    if (report) {
+    const report = $("download-report");
+    if (report && !report.dataset.busy) {
       report.disabled = !state.finale?.complete;
-      report.title = state.finale?.complete ? t("Druckoptimierten Abschlussbericht in neuem Tab öffnen", "Open the print-optimized final report in a new tab") : t("Nach der Siegerehrung verfügbar", "Available after the awards");
+      report.title = state.finale?.complete ? t("Abschlussbericht als PDF mit Seitenzahlen herunterladen", "Download the final report as a PDF with page numbers") : t("Nach der Siegerehrung verfügbar", "Available after the awards");
     }
     renderScores();
     document.querySelectorAll("[data-control]").forEach((b) => {
@@ -605,9 +605,31 @@
     error(new Error(t("Das Bild konnte nicht geladen werden.", "The picture could not be loaded.")));
     if (useOriginal) { useOriginal = false; renderPicture(); }
   });
-  $("open-report")?.addEventListener("click", () => {
-    if (state?.finale?.complete) window.open(`/admin/api/quizzes/${qid}/report`, "_blank", "noopener");
-  });
+  $("download-report")?.addEventListener("click", run(async () => {
+    const button = $("download-report"), label = button.textContent;
+    if (!state?.finale?.complete || button.dataset.busy) return;
+    button.dataset.busy = "1";
+    button.disabled = true;
+    button.textContent = t("Bericht wird erstellt …", "Creating report …");
+    try {
+      const response = await fetch(`/admin/api/quizzes/${qid}/report.pdf`, { credentials: "same-origin", cache: "no-store" });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || t("Bericht konnte nicht erstellt werden", "The report could not be created"));
+      }
+      const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") || "")?.[1] || "quiz-bericht.pdf";
+      const url = URL.createObjectURL(await response.blob());
+      const link = Object.assign(document.createElement("a"), { href: url, download: name });
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } finally {
+      delete button.dataset.busy;
+      button.textContent = label;
+      button.disabled = !state?.finale?.complete;
+    }
+  }));
   document.querySelectorAll("[data-control]").forEach((b) => b.addEventListener("click", run(async () => {
     // The server decides what "next picture" means: skip an unresolved round, step forward in a review, or start the next round.
     const skipping = b.dataset.control === "next" && state?.phase === "question";

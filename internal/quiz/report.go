@@ -29,8 +29,16 @@ var reportCSS string
 
 var reportTemplate = template.Must(template.New("report").Parse(reportSource))
 
-// reportImageSize bounds the embedded pictures, so a report of a full quiz stays a few megabytes.
-const reportImageSize = 1600
+// The pictures of a report are limited so that even a full quiz stays far below 10 MB.
+const (
+	reportBoxWidth, reportBoxHeight = 186.0, 80.0 // printed size limit of a picture in millimetres
+	reportDPI                       = 400.0       // resolution at the printed size
+	reportImageSize                 = 1600        // longest edge in pixels
+	reportMinEdge                   = 640
+	reportImageBudget               = 7 << 20 // all pictures together
+	reportMinPicture                = 150 << 10
+	reportMaxPicture                = 900 << 10
+)
 
 type reportRow struct {
 	Name, Guess, Result, Class, Time string
@@ -44,7 +52,7 @@ type reportRound struct {
 	Correct      int
 	Total        int
 	Rows         []reportRow
-	Image        template.URL
+	Picture      reportPicture
 	ImageMissing bool
 	file         string
 }
@@ -233,85 +241,140 @@ func reportStamp(t time.Time, lang string) string {
 	return t.Format("02.01.2006 15:04")
 }
 
-// embedPicture re-encodes an original as a bounded JPEG data URI. Originals carry no stickers.
-func embedPicture(path string) (template.URL, error) {
+// reportPicture is an original re-encoded for the report: a bounded baseline JPEG.
+type reportPicture struct {
+	JPEG []byte
+	W, H int
+}
+
+// URI embeds the picture into the HTML report.
+func (p reportPicture) URI() template.URL {
+	return template.URL("data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(p.JPEG))
+}
+
+// fitBox is the size in millimetres of a w×h picture scaled to fit into the box.
+func fitBox(w, h int, boxW, boxH float64) (float64, float64) {
+	scale := min(boxW/float64(w), boxH/float64(h))
+	return float64(w) * scale, float64(h) * scale
+}
+
+func encodeJPEG(src image.Image, quality int) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, src, &jpeg.Options{Quality: quality}); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func scaleTo(src image.Image, w, h int) image.Image {
+	dst := image.NewRGBA(image.Rect(0, 0, max(1, w), max(1, h)))
+	xdraw.CatmullRom.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
+	return dst
+}
+
+// loadPicture re-encodes an original (they carry no stickers) as JPEG. It is scaled to
+// reportDPI at its printed size on the page, never beyond reportImageSize pixels, and
+// recompressed with falling quality and then size until it fits the byte budget.
+func loadPicture(path string, budget int) (reportPicture, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return "", err
+		return reportPicture{}, err
 	}
 	defer func() { _ = f.Close() }()
 	src, _, err := image.Decode(f)
 	if err != nil {
-		return "", err
+		return reportPicture{}, err
 	}
 	b := src.Bounds()
-	if longest := max(b.Dx(), b.Dy()); longest > reportImageSize {
-		scale := float64(reportImageSize) / float64(longest)
-		dst := image.NewRGBA(image.Rect(0, 0, max(1, int(float64(b.Dx())*scale)), max(1, int(float64(b.Dy())*scale))))
-		xdraw.CatmullRom.Scale(dst, dst.Bounds(), src, b, draw.Src, nil)
-		src = dst
+	w, h := b.Dx(), b.Dy()
+	boxW, boxH := fitBox(w, h, reportBoxWidth, reportBoxHeight)
+	scale := min(1, float64(reportImageSize)/float64(max(w, h)), max(boxW, boxH)/25.4*reportDPI/float64(max(w, h)))
+	for {
+		tw, th := max(1, int(float64(w)*scale)), max(1, int(float64(h)*scale))
+		img := src
+		if tw != w || th != h {
+			img = scaleTo(src, tw, th)
+		}
+		for _, quality := range []int{85, 78, 70, 62} {
+			data, err := encodeJPEG(img, quality)
+			if err != nil {
+				return reportPicture{}, err
+			}
+			if len(data) <= budget || (quality == 62 && max(tw, th) <= reportMinEdge) {
+				return reportPicture{JPEG: data, W: tw, H: th}, nil
+			}
+		}
+		scale *= .8
 	}
-	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, src, &jpeg.Options{Quality: 85}); err != nil {
-		return "", err
-	}
-	return template.URL("data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(buf.Bytes())), nil
 }
 
+// embedPictures prepares the originals of all rounds, a few at a time, for a total of
+// about reportImageBudget bytes.
 func (s *Server) embedPictures(dir string, rounds []reportRound) {
+	budget := max(reportMinPicture, min(reportMaxPicture, reportImageBudget/max(1, len(rounds))))
 	var wg sync.WaitGroup
-	slots := make(chan struct{}, 4)
+	slots := make(chan struct{}, 3)
 	for i := range rounds {
 		wg.Add(1)
 		slots <- struct{}{}
 		go func() {
 			defer func() { <-slots; wg.Done() }()
-			uri, err := embedPicture(filepath.Join(dir, rounds[i].file))
+			pic, err := loadPicture(filepath.Join(dir, rounds[i].file), budget)
 			if err != nil {
 				s.log.Error("embed report picture", "error", err, "round", rounds[i].No)
 				rounds[i].ImageMissing = true
 				return
 			}
-			rounds[i].Image = uri
+			rounds[i].Picture = pic
 		}()
 	}
 	wg.Wait()
 }
 
-// report serves the final report: print-optimized HTML with the original pictures
-// embedded, so it works as a browser print view, as a download and over the API alike.
-// The pictures are unmasked, hence admin or API token only and never cached.
-func (s *Server) report(w http.ResponseWriter, r *http.Request) error {
+// reportInput checks access and collects what both report formats are made of. It
+// releases the server lock, so the pictures are loaded without holding it.
+func (s *Server) reportInput(r *http.Request, now time.Time) (data reportData, shortID string, err error) {
 	if !s.adminAccess(r) {
-		return problem(401, "Anmeldung erforderlich / authentication required")
+		return data, "", problem(401, "Anmeldung erforderlich / authentication required")
 	}
 	q, err := s.snapshot(r.PathValue("quiz"))
 	if err != nil {
-		return err
+		return data, "", err
 	}
 	if q.Phase != "finished" {
-		return problem(409, "Bericht erst nach Quizende / report available after the quiz has finished")
+		return data, "", problem(409, "Bericht erst nach Quizende / report available after the quiz has finished")
 	}
 	lang := "de"
 	if cookieValue(r, "quiz_language") == "en" {
 		lang = "en"
 	}
+	if data, err = q.reportData(lang, now); err != nil {
+		return data, "", err
+	}
+	dir := s.imageDir(q.ID)
+	shortID = q.ShortID
+	s.unlock(r)
+	s.embedPictures(dir, data.Rounds)
+	return data, shortID, nil
+}
+
+// report serves the final report as HTML with the original pictures embedded, for the
+// browser and as a download. The pictures are unmasked, hence admin or API token only
+// and never cached. report.pdf is the print-ready version of the same content.
+func (s *Server) report(w http.ResponseWriter, r *http.Request) error {
 	download := r.URL.Query().Get("download") != ""
-	data, err := q.reportData(lang, time.Now())
+	data, shortID, err := s.reportInput(r, time.Now())
 	if err != nil {
 		return err
 	}
 	data.Interactive = !download
-	dir, shortID := s.imageDir(q.ID), q.ShortID
-	s.unlock(r)
-	s.embedPictures(dir, data.Rounds)
 	var buf bytes.Buffer
 	if err := reportTemplate.Execute(&buf, data); err != nil {
 		return err
 	}
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
-	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'")
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Robots-Tag", "noindex, nofollow")
 	if download {

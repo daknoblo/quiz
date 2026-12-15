@@ -592,7 +592,7 @@ paths:
     get:
       tags: [Spiel]
       operationId: getReport
-      summary: Abschlussbericht als druckoptimiertes HTML lesen
+      summary: Abschlussbericht als HTML lesen
       description: |
         Nur nach Quizende (sonst 409) und nur mit Admin-Session oder API-Token.
         Enthält Deckblatt, je Bild eine Seite mit dem Originalbild (ohne Sticker, als
@@ -601,7 +601,8 @@ paths:
         vollständige Rangliste. Jede Seite trägt den Hinweis „Vertraulich – enthält
         Originalfotos“. Die Antwort ist `Cache-Control: no-store`, `X-Robots-Tag: noindex`
         und hat eine eigene CSP (nur eingebettete Bilder und Styles, Skript nur von
-        derselben Herkunft). Die Sprache folgt dem Cookie `quiz_language`.
+        derselben Herkunft, kein Skript). Die Seite verweist auf `report.pdf`, die druckfertige
+        Fassung ohne Browser-Kopf- und Fußzeilen. Die Sprache folgt dem Cookie `quiz_language`.
       responses:
         "200":
           description: Eigenständige HTML-Seite
@@ -609,6 +610,33 @@ paths:
             text/html:
               schema: { type: string }
         "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/report.pdf:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    get:
+      tags: [Spiel]
+      operationId: getReportPdf
+      summary: Abschlussbericht als A4-PDF herunterladen
+      description: |
+        Nur nach Quizende (sonst 409) und nur mit Admin-Session oder API-Token.
+        Der Server erzeugt das PDF selbst: Deckblatt, je Bild eine Seite mit dem Originalbild
+        (ohne Sticker, als JPEG auf höchstens 1600 px bzw. 400 dpi der gedruckten Größe
+        verkleinert), richtigem Namen, Begleittext und den Tipps aller Teilnehmer (richtig vor
+        falsch, dann nach Zeit; Kein Tipp ebenfalls), zuletzt Podest und vollständige Rangliste.
+        Lange Tipp-Tabellen laufen auf Folgeseiten weiter und wiederholen den Kopf. Jede Seite trägt
+        „Vertraulich – enthält Originalfotos“ und mittig „Seite x von y“; das PDF enthält keine
+        URL und keinen Browser-Titel. Größe: etwa 4–5 MB für 18 Fotos,
+        angestrebt unter 10 MB. Die Antwort ist ein Anhang (`quiz-<id>-bericht.pdf`), `Cache-Control: no-store`
+        und `X-Robots-Tag: noindex`. Die Sprache folgt dem Cookie `quiz_language`.
+      responses:
+        "200":
+          description: PDF-Datei
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
   /quizzes/{quiz}/results/{participant}:
     parameters:
