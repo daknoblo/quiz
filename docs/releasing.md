@@ -36,8 +36,10 @@ Fehlerbehebungen, Minor für abwärtskompatible Funktionen, Major für inkompati
    Multi-Arch-Image mit SBOM und Provenance, scannt es mit Trivy (HIGH/CRITICAL
    brechen ab), testet es im Container-Smoke, veröffentlicht `X.Y.Z` und `X.Y` und
    legt das **GitHub Release** an.
-5. Danach `develop` mit `main` abgleichen (`git merge main`), damit beide Branches
-   dieselbe Basis haben.
+5. Danach `develop` mit `main` abgleichen, damit beide Branches dieselbe Basis haben.
+   Das Repository löscht Branches nach dem Merge automatisch, also auch `develop`
+   nach dem Release-Pull-Request: Dann `develop` neu anlegen
+   (`git push origin origin/main:refs/heads/develop`) bzw. `git merge main`.
 
 Fehlerhafte Tags nicht verschieben: Das Release löschen und eine neue Patch-Version
 veröffentlichen.
@@ -55,7 +57,13 @@ Commit; `GET /api/v1/stats` liefert sie als `version`, `channel` und `commit`.
 ## Dokumentationsseite
 
 `tools/site` baut aus README und `docs/*.md` eine statische Seite
-(Workflow `pages.yml`). Der Build läuft bei jedem Pull Request; veröffentlicht
-wird sie auf GitHub Pages erst, wenn das Repository öffentlich ist (Pages ist für
-private Repositories im aktuellen Plan nicht verfügbar). Dann einmalig unter
-*Settings → Pages* die Quelle **GitHub Actions** wählen und den Workflow starten.
+(Workflow `pages.yml`). Der Build läuft bei jedem Pull Request; bei Änderungen an
+Doku oder README auf `main` wird die Seite auf <https://daknoblo.github.io/quiz/>
+veröffentlicht (Pages-Quelle: GitHub Actions). Ein manueller Lauf ist über
+*Actions → Docs → Run workflow* möglich.
+
+## Aufräumen
+
+Jeder Push auf `main` und `develop` veröffentlicht ein `sha-…`-Image. Der Workflow
+`prune-images.yml` löscht wöchentlich die überholten (die neuesten 20 bleiben);
+Versions-Tags, `latest` und `dev` bleiben unberührt.
