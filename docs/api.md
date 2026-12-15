@@ -127,7 +127,7 @@ gezielt entfernt werden. Sie ändert auch keine bereits geteilten Links, denn
 diese enthalten die PIN nicht.
 `GET …/results/{participant}` ist unter `/public/quizzes/{quiz}` bzw.
 `/moderate/{quiz}` nur für bereits aufgedeckte Finalplätze zugänglich.
-Die administrative Bearer-API bleibt für den Owner vollständig lesbar.
+Die administrative Bearer-API bleibt für den Betreiber vollständig lesbar.
 
 ## Ordnerimport mit `quizctl`
 

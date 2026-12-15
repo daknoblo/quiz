@@ -42,7 +42,7 @@ QUIZ_VERSION=local docker compose -f docker-compose.example.yml up -d --pull nev
 
 **Kein manuelles Anlegen oder Chownen von `./appdata` nötig.** Docker erstellt
 einen fehlenden Bind-Mount als root. Der kleine Go-Entrypoint `/container-init`
-(Muster aus `vorsorge`/`transfer`) startet deshalb kurz als root, legt das
+(Muster wie in [transfer](https://github.com/daknoblo/transfer)) startet deshalb kurz als root, legt das
 Datenverzeichnis linksicher an und setzt rekursiv UID/GID `65532`: Verzeichnisse
 0700, reguläre Dateien 0600. Symlinks (auch im Verzeichnispfad), mehrfach
 hartverlinkte Dateien und Spezialdateien werden abgelehnt, nicht verfolgt.

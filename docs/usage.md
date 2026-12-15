@@ -207,7 +207,7 @@ gibt es beispielsweise nach 15 Sekunden noch 250 Bonuspunkte und ab 30 Sekunden
 keinen Bonus mehr. Die Bonuszeit wird beim Rundenstart eingefroren und kann nur
 in der Lobby geändert werden. Maßgeblich ist der Eingang des
 **letzten** Tipps beim Server. Der Countdown ist nur Information: Ändern und Tippen
-bleiben bis zur Admin-Auflösung erlaubt. Rangfolge laut Owner-Klarstellung:
+bleiben bis zur Admin-Auflösung erlaubt. Rangfolge laut Klarstellung des Betreibers:
 **Treffer → Gesamtpunkte → geringere Gesamtzeit der Treffer**. Die ursprünglich
 notierte Punkte-zuerst-Sortierung hätte mehr Treffer nicht zuverlässig bevorzugt.
 Vollständiger Gleichstand teilt sich denselben Rang.
