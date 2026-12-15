@@ -3,8 +3,8 @@ info:
   title: quiz Admin API
   version: 1.0.0
   license:
-    name: Proprietary - all rights reserved
-    url: https://github.com/daknoblo/quiz/blob/develop/LICENSE
+    name: MIT
+    url: https://github.com/daknoblo/quiz/blob/main/LICENSE
   description: |
     Vollständige administrative API. Das Bearer-Token niemals an Teilnehmer
     weitergeben. Inhalte sind nach Quizstart unveränderlich; Steuerung, Titel,

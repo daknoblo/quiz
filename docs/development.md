@@ -49,5 +49,7 @@ eigene Sticker/Unschärfe-Pinsel, automatische Löschfristen und Sounds/Animatio
 (Q-61–Q-65). Das vollständige MVP steht im
 [Backlog](https://github.com/daknoblo/quiz/blob/main/docs/BACKLOG.md).
 
-Das PDF bettet die Schriften „Go Regular“ und „Go Bold“ ein (© 2016 Bigelow & Holmes
-Inc., BSD-3-Clause-artige Go-Fonts-Lizenz, Teil von `golang.org/x/image`).
+Lizenz: [MIT](https://github.com/daknoblo/quiz/blob/main/LICENSE). Das PDF bettet die
+Schriften „Go Regular“ und „Go Bold“ ein (© 2016 Bigelow & Holmes Inc., BSD-3-Clause-artige
+Go-Fonts-Lizenz, Teil von `golang.org/x/image`); siehe
+[Drittanbieter-Hinweise](https://github.com/daknoblo/quiz/blob/main/THIRD_PARTY_NOTICES.md).
