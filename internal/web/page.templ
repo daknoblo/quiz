@@ -291,12 +291,11 @@ templ Admin(lang, qid string) {
 						<div><dt>{ tr(lang, "Quiz-ID", "Quiz ID") }</dt><dd id="admin-short-id" class="credential"></dd></div>
 						<div><dt>PIN</dt><dd id="admin-pin" class="credential"></dd></div>
 					</dl>
-					<button type="button" data-qr={ qid } class="secondary">{ tr(lang, "Teilen …", "Share …") }</button>
 				</aside>
 				</div>
 				<div class="row">
 					<a class="button" href={ "/moderate/" + qid } target="_blank" rel="noopener">{ tr(lang, "Moderation ↗", "Moderation ↗") }</a>
-					<a data-join-link aria-disabled="true" target="_blank" rel="noopener">{ tr(lang, "Teilnahmelink ↗", "Join link ↗") }</a>
+					<button type="button" data-qr={ qid } class="secondary">{ tr(lang, "Teilen …", "Share …") }</button>
 					<button id="restart-round" class="secondary">{ tr(lang, "Runde neu starten", "Restart round") }</button>
 					<button id="reset-quiz" class="danger">{ tr(lang, "Gesamtes Quiz zurücksetzen", "Reset entire quiz") }</button>
 					<button id="delete-quiz" class="danger">{ tr(lang, "Quiz vollständig löschen", "Delete quiz and all data") }</button>
