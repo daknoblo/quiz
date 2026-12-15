@@ -30,6 +30,9 @@ func TestStatsSummarizeAllQuizzesAndNeedAdmin(t *testing.T) {
 	if s.ImageFiles != 9 || s.ImageBytes <= 0 || s.DatabaseSize <= 0 || s.TotalBytes != s.ImageBytes+s.DatabaseSize {
 		t.Fatalf("disk usage: %+v", s)
 	}
+	if s.Version == "" || s.Channel == "" {
+		t.Fatalf("the build version is part of the statistics: %+v", s)
+	}
 	f.control("stop")
 	if err := json.Unmarshal(f.request(f.admin, "GET", "/api/v1/stats", nil, token, 200), &s); err != nil || s.Finished != 1 || s.Running != 0 {
 		t.Fatalf("after the end: %+v %v", s, err)

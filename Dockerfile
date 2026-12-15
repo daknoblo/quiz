@@ -6,14 +6,22 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
+ARG VERSION=dev
+ARG CHANNEL=local
+ARG COMMIT=
+ARG DATE=
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     export CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH; \
-    go build -trimpath -ldflags="-s -w" -o /out/quiz ./cmd/quiz && \
+    go build -trimpath -ldflags="-s -w -X github.com/daknoblo/quiz/internal/buildinfo.Version=${VERSION} -X github.com/daknoblo/quiz/internal/buildinfo.Channel=${CHANNEL} -X github.com/daknoblo/quiz/internal/buildinfo.Commit=${COMMIT} -X github.com/daknoblo/quiz/internal/buildinfo.Date=${DATE}" -o /out/quiz ./cmd/quiz && \
     go build -trimpath -ldflags="-s -w" -o /out/container-init ./cmd/container-init
 RUN mkdir -m 0700 /out/appdata
 
 FROM gcr.io/distroless/static:nonroot
+LABEL org.opencontainers.image.title="quiz" \
+      org.opencontainers.image.description="Moderiertes Bilderrätsel fürs Team: alte Fotos erkennen, gemeinsam tippen, Rangliste feiern." \
+      org.opencontainers.image.source="https://github.com/daknoblo/quiz" \
+      org.opencontainers.image.documentation="https://github.com/daknoblo/quiz/tree/main/docs"
 WORKDIR /app
 COPY --from=builder /out/quiz /app/quiz
 COPY --from=builder /out/container-init /container-init

@@ -1,6 +1,6 @@
 services:
   quiz:
-    image: ghcr.io/daknoblo/quiz:dev
+    image: ghcr.io/daknoblo/quiz:${QUIZ_VERSION:-latest}
     container_name: quiz
     restart: unless-stopped
     mem_limit: 1g
