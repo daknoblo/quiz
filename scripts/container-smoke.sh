@@ -19,7 +19,7 @@ QUIZ_ADMIN_PASSWORD="$admin" QUIZ_API_TOKEN="$token" QUIZ_BASE_URL=https://quiz.
       (.services | keys) == ["quiz"] and
       (.services.quiz | with_entries(select(.value != null)) | keys) == ["container_name","environment","image","mem_limit","networks","ports","restart","volumes"] and
       (.services.quiz.mem_limit | tostring) == "1073741824" and
-      .services.quiz.image == "ghcr.io/daknoblo/quiz:dev" and
+      .services.quiz.image == "ghcr.io/daknoblo/quiz:latest" and
       .services.quiz.container_name == "quiz" and .services.quiz.restart == "unless-stopped" and
       .services.quiz.environment == {QUIZ_ADMIN_PASSWORD:$admin, QUIZ_API_TOKEN:$token, QUIZ_BASE_URL:"https://quiz.example.test"} and
       (.services.quiz.ports | map({host_ip,published,target})) == [{host_ip:"127.0.0.1",published:"8100",target:8080}] and

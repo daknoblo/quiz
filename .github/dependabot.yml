@@ -15,3 +15,8 @@ updates:
     target-branch: develop
     schedule:
       interval: weekly
+  - package-ecosystem: gomod
+    directory: /tools/site
+    target-branch: develop
+    schedule:
+      interval: weekly

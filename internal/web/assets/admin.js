@@ -95,7 +95,8 @@
       [t("Abgegebene Tipps", "Guesses submitted"), count(s.answers)],
       [t("Speicher Bilder", "Picture storage"), size(s.image_bytes), `${count(s.image_files)} ${t("Dateien", "files")}`],
       [t("Datenbank", "Database"), size(s.database_bytes)],
-      [t("Speicher gesamt", "Total storage"), size(s.total_bytes)]
+      [t("Speicher gesamt", "Total storage"), size(s.total_bytes)],
+      [t("Version", "Version"), s.version, [s.channel, s.commit].filter(Boolean).join(" · ")]
     ];
     $("stats-grid").replaceChildren(...items.map(([label, value, detail]) => {
       const item = node("div", undefined, "stat");

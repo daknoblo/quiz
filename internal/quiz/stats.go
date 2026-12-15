@@ -1,6 +1,7 @@
 package quiz
 
 import (
+	"github.com/daknoblo/quiz/internal/buildinfo"
 	"io/fs"
 	"net/http"
 	"os"
@@ -9,19 +10,22 @@ import (
 
 // Stats summarizes all quizzes and what they occupy on disk.
 type Stats struct {
-	Quizzes      int   `json:"quizzes"`
-	NotStarted   int   `json:"not_started"`
-	Running      int   `json:"running"`
-	Finished     int   `json:"finished"`
-	Persons      int   `json:"persons"`
-	Images       int   `json:"images"`
-	Participants int   `json:"participants"`
-	Rounds       int   `json:"rounds"`
-	Answers      int   `json:"answers"`
-	ImageFiles   int   `json:"image_files"`
-	ImageBytes   int64 `json:"image_bytes"`
-	DatabaseSize int64 `json:"database_bytes"`
-	TotalBytes   int64 `json:"total_bytes"`
+	Quizzes      int    `json:"quizzes"`
+	NotStarted   int    `json:"not_started"`
+	Running      int    `json:"running"`
+	Finished     int    `json:"finished"`
+	Persons      int    `json:"persons"`
+	Images       int    `json:"images"`
+	Participants int    `json:"participants"`
+	Rounds       int    `json:"rounds"`
+	Answers      int    `json:"answers"`
+	ImageFiles   int    `json:"image_files"`
+	ImageBytes   int64  `json:"image_bytes"`
+	DatabaseSize int64  `json:"database_bytes"`
+	TotalBytes   int64  `json:"total_bytes"`
+	Version      string `json:"version"`
+	Channel      string `json:"channel"`
+	Commit       string `json:"commit,omitempty"`
 }
 
 type rowCounts struct{ Persons, Images, Participants, Rounds, Answers int }
@@ -75,6 +79,7 @@ func (s *Server) stats(w http.ResponseWriter, r *http.Request) error {
 	}
 	out.ImageFiles, out.ImageBytes, out.DatabaseSize = diskUsage(s.config.DataDir)
 	out.TotalBytes = out.ImageBytes + out.DatabaseSize
+	out.Version, out.Channel, out.Commit = buildinfo.Version, buildinfo.Channel, buildinfo.Short()
 	s.json(w, 200, out)
 	return nil
 }

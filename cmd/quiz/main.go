@@ -15,12 +15,18 @@ import (
 	"time"
 	_ "time/tzdata"
 
+	"github.com/daknoblo/quiz/internal/buildinfo"
 	"github.com/daknoblo/quiz/internal/quiz"
 )
 
 func main() {
 	health := flag.Bool("healthcheck", false, "probe the HTTP health endpoint")
+	version := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
+	if *version {
+		fmt.Printf("quiz %s (%s) %s\n", buildinfo.Version, buildinfo.Channel, buildinfo.Short())
+		return
+	}
 	if *health {
 		addr := os.Getenv("QUIZ_ADDR")
 		if addr == "" {
@@ -77,7 +83,7 @@ func run(log *slog.Logger) (result error) {
 	if err != nil {
 		return err
 	}
-	log.Info("quiz listening", "addr", c.Addr)
+	log.Info("quiz listening", "addr", c.Addr, "version", buildinfo.Version, "channel", buildinfo.Channel, "commit", buildinfo.Short())
 	return serve(ctx, srv, listener, log)
 }
 
