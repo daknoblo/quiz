@@ -13,7 +13,7 @@ func TestModerationControlsAreIconButtonsWithLabels(t *testing.T) {
 	loginAdmin(f)
 	page := string(f.request(f.admin, "GET", "/moderate/"+f.quiz.ID, nil, nil, 200))
 	section := page[strings.Index(page, `class="card controls"`):strings.Index(page, `id="quiz-overview"`)]
-	for _, action := range []string{"start", "reveal", "next", "skip", "stop", "restart", "reset"} {
+	for _, action := range []string{"start", "back", "reveal", "next", "stop", "restart", "reset"} {
 		button := regexp.MustCompile(`<button data-control="` + action + `"[^>]*>.*?</button>`).FindString(section)
 		if !strings.Contains(button, "<svg") || !strings.Contains(button, `title="`) || !strings.Contains(button, `aria-label="`) {
 			t.Errorf("control %s lacks icon, title or aria-label: %q", action, button)
@@ -27,6 +27,51 @@ func TestModerationControlsAreIconButtonsWithLabels(t *testing.T) {
 	}
 	if !strings.Contains(section, `control-btn danger`) || !strings.Contains(section, `control-danger`) {
 		t.Fatal("destructive actions are not grouped")
+	}
+	if strings.Contains(section, `data-control="skip"`) {
+		t.Fatal("skipping is the job of the next-picture button")
+	}
+}
+
+func TestModerationControlsAreArrangedLeftCenterRight(t *testing.T) {
+	f := newFixture(t)
+	loginAdmin(f)
+	page := string(f.request(f.admin, "GET", "/moderate/"+f.quiz.ID, nil, nil, 200))
+	section := page[strings.Index(page, `class="card controls"`):strings.Index(page, `id="quiz-overview"`)]
+	at := func(marker string) int {
+		i := strings.Index(section, marker)
+		if i < 0 {
+			t.Fatalf("controls lack %s", marker)
+		}
+		return i
+	}
+	start, nav, danger := at(`control-start`), at(`control-nav`), at(`control-danger`)
+	order := []int{start, at(`data-control="start"`), nav, at(`data-control="back"`), at(`data-control="reveal"`), at(`id="toggle-original"`),
+		at(`data-control="next"`), danger, at(`data-control="stop"`), at(`data-control="restart"`), at(`data-control="reset"`)}
+	for i := 1; i < len(order); i++ {
+		if order[i-1] >= order[i] {
+			t.Fatalf("expected start | back, reveal, original, next | stop, restart, reset, got positions %v", order)
+		}
+	}
+	for _, label := range []string{"Zurück", "Nächstes Bild", "Auflösen", "Original anzeigen"} {
+		if !strings.Contains(section, `aria-label="`+label+`"`) || !strings.Contains(section, `title="`+label+`"`) {
+			t.Errorf("%s lacks tooltip or aria-label", label)
+		}
+	}
+	if !strings.Contains(page, `id="open-report"`) || !strings.Contains(page, "Bericht erstellen") {
+		t.Fatal("the moderator needs the report button in the awards")
+	}
+	css := string(f.request(f.admin, "GET", "/assets/app.css", nil, nil, 200))
+	for _, want := range []string{"grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr)", ".control-nav .label"} {
+		if !strings.Contains(css, want) {
+			t.Errorf("app.css lacks %q", want)
+		}
+	}
+	script := string(f.request(f.admin, "GET", "/assets/app.js", nil, nil, 200))
+	for _, want := range []string{"Runde ohne Auflösung überspringen?", `"advance" : b.dataset.control`} {
+		if !strings.Contains(script, want) {
+			t.Errorf("app.js lacks %q", want)
+		}
 	}
 }
 

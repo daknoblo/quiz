@@ -107,9 +107,9 @@ templ Icon(name string) {
 			case "next":
 				<path d="M5 12h14"></path>
 				<path d="m13 6 6 6-6 6"></path>
-			case "skip":
-				<polygon points="5 4 15 12 5 20 5 4" fill="currentColor"></polygon>
-				<path d="M19 5v14"></path>
+			case "back":
+				<path d="M19 12H5"></path>
+				<path d="m11 6-6 6 6 6"></path>
 			case "stop":
 				<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"></rect>
 			case "restart":
@@ -131,6 +131,7 @@ templ Game(lang, mode, qid string) {
 		<header class="game-heading">
 			<div class="quiz-heading">
 				<p id="round-label" class="eyebrow"></p><h1 id="game-title"></h1>
+				<p id="view-badge" class="view-badge" role="status" hidden></p>
 				<button id="show-overview" class="secondary" hidden>{ tr(lang, "Quiz-Übersicht", "Quiz overview") }</button>
 			</div>
 			<p id="guess-count" class="guess-stat" role="status" hidden></p>
@@ -144,17 +145,17 @@ templ Game(lang, mode, qid string) {
 			<section class="card controls" aria-label={ tr(lang, "Moderation", "Moderation") }>
 				<strong class="moderator-label">{ tr(lang, "Moderation · keine gewertete Teilnahme", "Moderator · not participating in scoring") }</strong>
 				<div class="control-row">
-					<div class="control-group control-primary">
+					<div class="control-group control-start">
 						@ControlButton(lang, "start", "", "play", "Start", "Start")
-						@ControlButton(lang, "reveal", "", "eye", "Auflösen", "Reveal")
-						@ControlButton(lang, "next", "", "next", "Nächste Runde", "Next round")
 					</div>
-					<div class="control-group control-neutral">
-						@ControlButton(lang, "skip", "secondary", "skip", "Überspringen", "Skip")
+					<div class="control-group control-nav">
+						@ControlButton(lang, "back", "secondary", "back", "Zurück", "Back")
+						@ControlButton(lang, "reveal", "", "eye", "Auflösen", "Reveal")
 						<button id="toggle-original" class="control-btn secondary" disabled title={ tr(lang, "Original anzeigen", "Show original") } aria-label={ tr(lang, "Original anzeigen", "Show original") }>
 							@Icon("image")
 							<span class="label">{ tr(lang, "Original anzeigen", "Show original") }</span>
 						</button>
+						@ControlButton(lang, "next", "", "next", "Nächstes Bild", "Next picture")
 					</div>
 					<div class="control-group control-danger">
 						@ControlButton(lang, "stop", "danger", "stop", "Beenden", "Stop")
@@ -203,9 +204,16 @@ templ Game(lang, mode, qid string) {
 		<section id="round-panel" hidden>
 			<div class="photo-frame"><img id="game-image" alt={ tr(lang, "Rätselbild", "Quiz image") }/></div>
 			<blockquote id="companion" class="companion" hidden></blockquote>
-			<div id="reveal-panel" class="card reveal" hidden>
-				<div class="result-heading"><span id="result-icon" class="result-icon" aria-hidden="true"></span><h2 id="solution"></h2></div>
-				<p id="correctness"></p><p id="guess-detail"></p><p id="round-award" class="muted"></p>
+			<div class="reveal-grid">
+				<div id="reveal-panel" class="card reveal" hidden>
+					<div class="result-heading"><span id="result-icon" class="result-icon" aria-hidden="true"></span><h2 id="solution"></h2></div>
+					<p id="correctness"></p><p id="guess-detail"></p><p id="round-award" class="muted"></p>
+				</div>
+				<section id="round-summary" class="card" hidden aria-labelledby="summary-title">
+					<h3 id="summary-title">{ tr(lang, "Diese Runde", "This round") }</h3>
+					<p id="summary-count" class="summary-count" role="status"></p>
+					<ol id="summary-top" class="summary-top"></ol>
+				</section>
 			</div>
 			<div id="answer-panel">
 				<label for="person-filter">{ tr(lang, "Wer ist auf dem Foto?", "Who is in the photo?") }</label>
@@ -222,6 +230,7 @@ templ Game(lang, mode, qid string) {
 				<p id="finale-status" role="status"></p>
 				if mode == "moderate" {
 					<button data-control="reveal-result">{ tr(lang, "Nächsten Platz aufdecken", "Reveal next place") }</button>
+					<button id="open-report" type="button" class="secondary" data-report={ qid } disabled title={ tr(lang, "Nach der Siegerehrung verfügbar", "Available after the awards") }>{ tr(lang, "Bericht erstellen", "Create report") }</button>
 				}
 			</div>
 			<div id="podium" class="grid podium"></div>

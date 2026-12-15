@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 )
@@ -40,6 +41,61 @@ func (q *Quiz) answerPoints(r Round, a Answer) int {
 		seconds = DefaultBonusSeconds
 	}
 	return points(a.Elapsed, seconds)
+}
+
+type SummaryRow struct {
+	Rank    int    `json:"rank"`
+	Name    string `json:"name"`
+	Elapsed int64  `json:"elapsed_ms"`
+	Points  int    `json:"points"`
+}
+
+type RoundSummary struct {
+	Correct int          `json:"correct"`
+	Total   int          `json:"total"`
+	Top     []SummaryRow `json:"top"`
+}
+
+// SummaryTop is the number of fastest correct guesses a round overview lists.
+const SummaryTop = 5
+
+// summary lists the fastest correct guesses of one resolved round; equal times share a place.
+func (q *Quiz) summary(r Round) *RoundSummary {
+	s := &RoundSummary{Total: len(q.Participants), Top: []SummaryRow{}}
+	for _, a := range r.Answers {
+		pts := q.answerPoints(r, a)
+		if pts == 0 {
+			continue
+		}
+		name := ""
+		for _, p := range q.Participants {
+			if p.ID == a.PlayerID {
+				name = p.Name
+			}
+		}
+		if name == "" {
+			continue
+		}
+		s.Correct++
+		s.Top = append(s.Top, SummaryRow{Name: name, Elapsed: a.Elapsed, Points: pts})
+	}
+	sort.SliceStable(s.Top, func(i, j int) bool {
+		a, b := s.Top[i], s.Top[j]
+		if a.Elapsed != b.Elapsed {
+			return a.Elapsed < b.Elapsed
+		}
+		return nameKey(a.Name) < nameKey(b.Name)
+	})
+	for i := range s.Top {
+		s.Top[i].Rank = i + 1
+		if i > 0 && s.Top[i].Elapsed == s.Top[i-1].Elapsed {
+			s.Top[i].Rank = s.Top[i-1].Rank
+		}
+	}
+	if len(s.Top) > SummaryTop {
+		s.Top = s.Top[:SummaryTop]
+	}
+	return s
 }
 
 func (q *Quiz) resultVisible(id string) bool {
@@ -136,7 +192,7 @@ func projectModerator(q *Quiz, now time.Time) PublicState {
 	if q.Phase == "lobby" {
 		v.UncoveredImages = q.uncoveredImages()
 	}
-	if round := q.round(); q.Phase == "revealed" && round != nil && round.Status == "revealed" {
+	if round := q.shown(); q.Phase != "finished" && round != nil && round.Status == "revealed" {
 		v.OriginalURL = "/moderate/" + q.ID + "/original/" + round.Media
 	}
 	return v
@@ -147,9 +203,9 @@ func (s *Server) revealedOriginal(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return err
 	}
-	round := q.round()
+	round := q.shown()
 	_, admin := s.adminSession(r)
-	if !admin || q.Phase != "revealed" || round == nil || round.Status != "revealed" || round.Media != r.PathValue("cap") {
+	if !admin || q.Phase == "finished" || round == nil || round.Status != "revealed" || round.Media != r.PathValue("cap") {
 		return problem(404, "Bild nicht freigegeben / image not revealed")
 	}
 	p := q.photo(round.ImageID)

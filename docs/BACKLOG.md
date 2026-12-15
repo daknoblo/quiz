@@ -27,7 +27,7 @@ dem eigenen VPS hinter Cloudflare.
 | E8 | Zeit | Pro Quiz 1–600 Bonus-Sekunden pro Bild (Standard 60), nur vor Start änderbar. Countdown **nur als Info**; nach Ablauf ohne Bonus weiter tippen, bis zur Admin-Auflösung. Gemessen wird vom Rundenstart bis zum **letzten** Tipp. |
 | E8a | Tipp ändern | Bis zur Auflösung beliebig oft änderbar; danach gesperrt. Teilnehmer haben **keinerlei Steuerung** über den Ablauf. |
 | E9 | Wertung | Zuerst zählt richtig/falsch, dann Tempo (siehe Wertungsregel). |
-| E10 | Begleittext und Auflösung | Begleittext erscheint direkt mit dem Bild. Nach der Auflösung: richtiger Name und Zwischenstand. |
+| E10 | Begleittext und Auflösung | Begleittext erscheint direkt mit dem Bild. Nach der Auflösung: richtiger Name und Kurzübersicht dieser Runde (kein laufender Gesamtstand). |
 | E10a | Zugang zum Quiz | Nur geöffnete Quiz sichtbar. Später Beitretende warten serverseitig bis zur nächsten Bildfreigabe (nächste Runde oder Neustart); verpasste Runden zählen 0. |
 | E10b | Bildschirmfreigabe | Owner-Änderung 2026-12-07: separate Präsentationsansicht entfernt; Moderation = normale Quizansicht plus Steuerung, ohne eigene gewertete Tipps und ohne vorzeitige Lösungshinweise. |
 | E11 | Live-Anzeige | Teilnehmer sehen, wie viele schon getippt haben. |
@@ -119,21 +119,21 @@ Priorität: **MVP** = erste spielbare Version für das Team-Event; **Später** =
 
 - [x] **Q-30** Automatisch aktualisierte Startseite mit geöffneten Quiz (alle fünf Sekunden, ohne Seitenreload) → Namen/PIN eingeben → „Zum Quiz“ → synchronisierte Lobby bis zur Moderator-Freigabe. Später Beitretende warten bis zur nächsten Freigabe. QR-Codes auf den Übersichten vergrößerbar, als PNG kopierbar/speicherbar; PIN nur für autorisierte Einladungen.
 - [x] **Q-31** Teilnehmer-Token im Cookie; Wiedereinstieg nach Reload in den aktuellen Zustand.
-- [x] **Q-32** Moderationsansicht: Start, nächste Runde, Auflösen, Skip, Stopp; Anzeige „x von y haben getippt“.
+- [x] **Q-32** Moderationsansicht: Start, Zurück, Auflösen, Nächstes Bild (überspringt eine offene Runde), Stopp; Anzeige „x von y haben getippt“.
 - [x] **Q-33** Rundenansicht Teilnehmer: Bild + Begleittext als Sprechblasen-Zitat, Namensliste mit Suche und hervorgehobenem eigenen Tipp, Tipp bis zur Auflösung änderbar, runder Countdown mit konfigurierter Bonuszeit, Tipp-Zähler zwischen Titel und Uhr über dem Bild, grüner/roter Sync-Status. Keine Steuerelemente für den Ablauf.
 - [x] **Q-34** Live-Synchronisation per SSE: Zustandswechsel, Tipp-Zähler, Countdown-Start (Serverzeit), Heartbeat.
 - [x] **Q-35** Antwortzeit serverseitig messen (Rundenstart → Eingang des letzten Tipps), nicht vom Client. Tipps nach Auflösung werden abgewiesen.
-- [x] **Q-36** Auflösung: Bild, richtiger Name, Begleittext, eigener Tipp mit richtig/falsch/kein Tipp, Reaktionszeit, Basis-/Bonuspunkte und Emoji. Zwischenstände Top 10 + eigener Platz, außer nach dem letzten Bild vor der Siegerehrung.
+- [x] **Q-36** Auflösung: Bild, richtiger Name, Begleittext, eigener Tipp mit richtig/falsch/kein Tipp, Reaktionszeit, Basis-/Bonuspunkte und Emoji. Kurzübersicht der Runde statt Zwischenstand (Q-90); die Gesamt-Rangliste erscheint erst in der Siegerehrung.
 - [x] **Q-37** Endauswertung: Podest für die ersten drei Ränge, Restliste und Detailtabelle. Moderator deckt die Ränge von hinten auf, Gleichstände gemeinsam. Keine Übertragung noch verdeckter Platzierungen; Zeit- und Punkteverteilung je Spieler und Bild, auch für falsche Tipps.
 
 ### Epic 4 – API (MVP)
 
 - [x] **Q-40** REST-API `/api/v1` mit `Authorization: Bearer <QUIZ_API_TOKEN>`, JSON, Token-Vergleich in konstanter Zeit.
-- [x] **Q-41** Endpunkte: Quiz (CRUD), Personen (CRUD, Bulk), Bilder (Upload multipart, Metadaten, Reihenfolge, Löschen), Sticker (CRUD), Spielsteuerung (start/next/reveal/skip/stop), Ergebnisse (lesen).
+- [x] **Q-41** Endpunkte: Quiz (CRUD), Personen (CRUD, Bulk), Bilder (Upload multipart, Metadaten, Reihenfolge, Löschen), Sticker (CRUD), Spielsteuerung (start/next/advance/back/reveal/skip/stop), Ergebnisse (lesen).
 - [x] **Q-42** OpenAPI-Beschreibung im Repo + Beispiele mit `curl`.
 - [x] **Q-43** Kleines CLI (`cmd/quizctl`): Ordner mit Bildern + `quiz.yaml` (Datei → Person, Text) in einem Schritt hochladen.
 
-- [x] **Q-38** Auf Owner-Wunsch (2026-12-07) in die Moderation integriert statt separater Präsentationsansicht: Bild, Begleittext, Countdown, Tipp-Zähler, nach Auflösung Name + Zwischenstand, am Ende Siegerehrung. Zeigt **nie** die Lösung vor der Auflösung.
+- [x] **Q-38** Auf Owner-Wunsch (2026-12-07) in die Moderation integriert statt separater Präsentationsansicht: Bild, Begleittext, Countdown, Tipp-Zähler, nach Auflösung Name + Kurzübersicht der Runde, am Ende Siegerehrung. Zeigt **nie** die Lösung vor der Auflösung.
 - [x] **Q-39** Moderationsansicht so gestalten, dass sie gefahrlos geteilt werden kann: Lösung standardmäßig verborgen, nur per bewusstem Klick kurz einblendbar (oder Moderation in eigenem Fenster).
       Original-Umschalter und zugehöriger Bildabruf erst nach Auflösung; kein
       Verwaltungslink im Moderations-Steuerbereich.
@@ -180,6 +180,15 @@ unmarkierte, in allen Runden identische Liste; ihre Auswahl-Keys sind von intern
 Person-IDs unabhängig. Außerhalb dieser Liste dürfen Lösungsname und interne
 Lösungs-ID vor der Auflösung nirgends erscheinen, auch nicht im HTML, SSE oder
 in Bild-Metadaten. Die interne Lösungs-ID ist auch in der rohen Optionsliste verboten.
+
+### Epic 7 – Moderationsablauf und Abschlussbericht (Owner-Wunsch 2026-12-15)
+
+Entscheidungen: **E21** Steuerung dreigeteilt (links Start; mittig Zurück · Auflösen · Original anzeigen · Nächstes Bild; rechts destruktiv in Rot); „Überspringen“ entfällt als eigener Button. **E22** Zurück ist eine reine Rückblick-Ansicht der vorherigen, aufgelösten Runde (keine Abstimmung, Punkte unverändert), nur zwischen den Runden. **E23** Nach der Auflösung nur eine Kurzübersicht der Runde (Top 5 richtige Tipps nach Zeit, „x von y richtig“); Gesamt-Rangliste erst in der Siegerehrung. **E24** Abschlussbericht als druckoptimiertes HTML nur für Admin/API, mit Originalbildern, `no-store` und Vertraulichkeitshinweis.
+
+- [x] **Q-90** Kurzübersicht je Runde statt Zwischenstand: Top 5 richtige Tipps nach Antwortzeit (Name, Zeit mit einer Nachkommastelle, Rundenpunkte), „x von y richtig“, Gleichstände teilen den Platz; Teilnehmer zusätzlich mit eigenem Rundenergebnis, ohne Gesamtplatz.
+- [x] **Q-91** Neue Moderations-Steuerung: einzeilig, links Start, mittig Zurück/Auflösen/Original anzeigen/Nächstes Bild, rechts destruktive Aktionen; „Nächstes Bild“ überspringt eine offene Runde (mit Rückfrage) bzw. startet die nächste.
+- [x] **Q-92** Zurück/Vor: Server-State `view_round` neben `current_round`, SSE und Teilnehmer folgen; keine Tipps im Rückblick, keine Lösung bei übersprungenen oder künftigen Runden; API `control/back`, `control/advance`.
+- [x] **Q-93** Abschlussbericht `GET …/report` (Deckblatt, eine Seite je Bild mit Original ohne Sticker und allen Tipps, Podest und Rangliste), Button „Bericht erstellen“ in der Siegerehrung, Druck/PDF über den Browser, optionaler HTML-Download mit eingebetteten Bildern.
 
 ### Später
 

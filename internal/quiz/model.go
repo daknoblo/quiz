@@ -19,12 +19,14 @@ const (
 )
 
 type QuizMeta struct {
-	ID              string   `json:"id"`
-	ShortID         string   `json:"short_id"`
-	Title           string   `json:"title"`
-	Open            bool     `json:"open"`
-	Phase           string   `json:"phase"`
-	Current         string   `json:"current_round,omitempty"`
+	ID      string `json:"id"`
+	ShortID string `json:"short_id"`
+	Title   string `json:"title"`
+	Open    bool   `json:"open"`
+	Phase   string `json:"phase"`
+	Current string `json:"current_round,omitempty"`
+	// ViewRound is set while the moderator pages back: the earlier, already resolved round all screens show.
+	ViewRound       string   `json:"view_round,omitempty"`
 	PIN             string   `json:"pin"`
 	BonusSeconds    int      `json:"bonus_seconds"`
 	ContentOrder    []string `json:"content_order"`
@@ -159,6 +161,31 @@ func (q *Quiz) round() *Round {
 	return nil
 }
 
+func (q *Quiz) roundIndex(id string) int {
+	for i := range q.Rounds {
+		if q.Rounds[i].ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+// shown is the round every screen displays: the earlier round while paging
+// back, otherwise the current one. Paging back never reaches the current round or later ones.
+func (q *Quiz) shown() *Round {
+	if q.ViewRound != "" {
+		if i, current := q.roundIndex(q.ViewRound), q.roundIndex(q.Current); i >= 0 && i < current {
+			return &q.Rounds[i]
+		}
+	}
+	return q.round()
+}
+
+func (q *Quiz) viewing() bool {
+	r := q.shown()
+	return q.ViewRound != "" && r != nil && r.ID == q.ViewRound && r.ID != q.Current
+}
+
 func (q *Quiz) photo(id string) *Photo {
 	for i := range q.Images {
 		if q.Images[i].ID == id {
@@ -223,16 +250,51 @@ func (q *Quiz) standings() []Standing {
 	return result
 }
 
+// pageBack shows the previous round again, resolved and read-only. It is only
+// possible between rounds, so no guessing participant is ever cut off from an open round.
+func (q *Quiz) pageBack() error {
+	if q.Phase == "finished" || q.round() == nil || (!q.viewing() && q.Phase != "revealed" && q.Phase != "skipped") {
+		return problem(409, "Zurück nur nach Auflösen oder Überspringen / go back only after the round is resolved or skipped")
+	}
+	index := q.roundIndex(q.shown().ID)
+	if index <= 0 {
+		return problem(409, "Kein vorheriges Bild / no previous picture")
+	}
+	q.ViewRound = q.Rounds[index-1].ID
+	return nil
+}
+
+// pageForward steps toward the current round; reaching it leaves the review.
+func (q *Quiz) pageForward() {
+	index := q.roundIndex(q.ViewRound) + 1
+	if index >= q.roundIndex(q.Current) {
+		q.ViewRound = ""
+		return
+	}
+	q.ViewRound = q.Rounds[index].ID
+}
+
 func (q *Quiz) editable() bool { return q.Phase == "lobby" }
 
 func (q *Quiz) control(action string, now time.Time) error {
 	q.defaults()
+	if !q.viewing() {
+		q.ViewRound = ""
+	}
 	r := q.round()
+	// "advance" is what the moderator's next-picture button does: skip an open
+	// round, otherwise step forward through a review, otherwise start the next round.
+	if action == "advance" {
+		action = "next"
+		if !q.viewing() && r != nil && r.Status == "question" && q.Phase == "question" {
+			action = "skip"
+		}
+	}
 	switch action {
 	case "reveal-result":
 		return q.revealNextResult()
 	case "reset":
-		q.Phase, q.Current, q.Rounds = "lobby", "", []Round{}
+		q.Phase, q.Current, q.ViewRound, q.Rounds = "lobby", "", "", []Round{}
 		q.RevealedResults = nil
 		for i := range q.Participants {
 			q.Participants[i].BlockedRound = ""
@@ -241,11 +303,20 @@ func (q *Quiz) control(action string, now time.Time) error {
 		if r == nil {
 			return problem(409, "Keine Runde zum Neustarten / no round to restart")
 		}
+		if q.viewing() {
+			return problem(409, "Erst zur aktuellen Runde zurückkehren / return to the current round first")
+		}
 		r.ID, r.Media, r.Started = newID(), newID(), now.UnixMilli()
 		r.Status, r.Answers, r.BonusSeconds = "question", []Answer{}, q.BonusSeconds
 		q.Current, q.Phase = r.ID, "question"
 		q.RevealedResults = nil
+	case "back":
+		return q.pageBack()
 	case "start", "next":
+		if action == "next" && q.viewing() {
+			q.pageForward()
+			return nil
+		}
 		if action == "start" && q.Phase != "lobby" {
 			return problem(409, "Quiz wurde bereits gestartet / quiz already started")
 		}
@@ -267,6 +338,9 @@ func (q *Quiz) control(action string, now time.Time) error {
 		q.Current = q.Rounds[len(q.Rounds)-1].ID
 		q.Phase = "question"
 	case "reveal", "skip":
+		if q.viewing() {
+			return problem(409, "Erst zur aktuellen Runde zurückkehren / return to the current round first")
+		}
 		if r == nil || r.Status != "question" || q.Phase != "question" {
 			return problem(409, "Keine aktive Runde / no active round")
 		}
@@ -282,6 +356,7 @@ func (q *Quiz) control(action string, now time.Time) error {
 			r.Status = "skipped"
 		}
 		q.Phase = "finished"
+		q.ViewRound = ""
 		q.RevealedResults = nil
 	default:
 		return problem(400, "Unbekannte Aktion / unknown action")
