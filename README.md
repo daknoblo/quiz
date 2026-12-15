@@ -3,7 +3,7 @@
 [![CI](https://github.com/daknoblo/quiz/actions/workflows/ci.yml/badge.svg)](https://github.com/daknoblo/quiz/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/daknoblo/quiz)](https://github.com/daknoblo/quiz/releases/latest)
 [![Go](https://img.shields.io/github/go-mod/go-version/daknoblo/quiz)](go.mod)
-[![Lizenz: proprietär](https://img.shields.io/badge/lizenz-propriet%C3%A4r-lightgrey.svg)](LICENSE)
+[![Lizenz: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![GHCR](https://img.shields.io/badge/ghcr.io-quiz-blue?logo=docker)](https://github.com/daknoblo/quiz/pkgs/container/quiz)
 [![Doku](https://img.shields.io/badge/doku-github%20pages-b11f4b)](https://daknoblo.github.io/quiz/)
 
@@ -72,5 +72,6 @@ Einwilligung aller abgebildeten Personen einholen**, siehe [Sicherheit](docs/sec
 
 ## Lizenz
 
-Proprietär, alle Rechte vorbehalten; siehe [`LICENSE`](LICENSE). Das PDF bettet die
-Go-Fonts ein (© 2016 Bigelow & Holmes Inc., BSD-artige Lizenz, Teil von `golang.org/x/image`).
+Veröffentlicht unter der [MIT-Lizenz](LICENSE). Das PDF bettet die Go-Fonts ein
+(© 2016 Bigelow & Holmes Inc., BSD-artige Lizenz); Hinweise in
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

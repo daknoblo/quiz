@@ -25,6 +25,7 @@ LABEL org.opencontainers.image.title="quiz" \
 WORKDIR /app
 COPY --from=builder /out/quiz /app/quiz
 COPY --from=builder /out/container-init /container-init
+COPY LICENSE THIRD_PARTY_NOTICES.md /licenses/
 COPY --from=builder --chown=65532:65532 /out/appdata /appdata
 ENV QUIZ_ADDR=:8080 QUIZ_DATA_DIR=/appdata TZ=Europe/Berlin \
     TMPDIR=/appdata SQLITE_TMPDIR=/appdata \
