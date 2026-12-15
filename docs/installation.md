@@ -6,10 +6,10 @@ für **linux/amd64** und **linux/arm64**.
 
 ## Lokal mit Docker Compose starten
 
-Solange Repository und Container-Paket **privat** sind, braucht der VPS bzw. dein
-Rechner für den Download einen GitHub-PAT mit **`read:packages`** und Zugriff auf
-das Paket (bei öffentlichem Paket entfällt der Login). Den PAT nicht in Compose,
-Git oder Shell-History schreiben:
+Ist das Container-Paket öffentlich, genügt `docker compose pull`. Bei einem
+**privaten** Paket braucht der VPS bzw. dein Rechner für den Download einen
+GitHub-PAT mit **`read:packages`** und Zugriff auf das Paket. Den PAT nicht in
+Compose, Git oder Shell-History schreiben:
 
 ```sh
 export GHCR_USER=daknoblo
