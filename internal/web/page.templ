@@ -230,7 +230,7 @@ templ Game(lang, mode, qid string) {
 				<p id="finale-status" role="status"></p>
 				if mode == "moderate" {
 					<button data-control="reveal-result">{ tr(lang, "Nächsten Platz aufdecken", "Reveal next place") }</button>
-					<button id="open-report" type="button" class="secondary" data-report={ qid } disabled title={ tr(lang, "Nach der Siegerehrung verfügbar", "Available after the awards") }>{ tr(lang, "Bericht erstellen", "Create report") }</button>
+					<button id="download-report" type="button" class="secondary" disabled title={ tr(lang, "Nach der Siegerehrung verfügbar", "Available after the awards") }>{ tr(lang, "PDF herunterladen", "Download PDF") }</button>
 				}
 			</div>
 			<div id="podium" class="grid podium"></div>

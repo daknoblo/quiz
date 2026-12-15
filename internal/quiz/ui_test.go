@@ -58,7 +58,7 @@ func TestModerationControlsAreArrangedLeftCenterRight(t *testing.T) {
 			t.Errorf("%s lacks tooltip or aria-label", label)
 		}
 	}
-	if !strings.Contains(page, `id="open-report"`) || !strings.Contains(page, "Bericht erstellen") {
+	if !strings.Contains(page, `id="download-report"`) || !strings.Contains(page, "PDF herunterladen") {
 		t.Fatal("the moderator needs the report button in the awards")
 	}
 	css := string(f.request(f.admin, "GET", "/assets/app.css", nil, nil, 200))
