@@ -1,6 +1,6 @@
 # Backlog – quiz
 
-Stand: 2026-12-07 · Status: MVP inklusive UI-/Beitrittsüberarbeitung umgesetzt; Betrieb/Einwilligung durch Owner
+Stand: 2026-12-15 · Status: **Version 1.0.0 veröffentlicht** (Repository und Container-Paket öffentlich, MIT-Lizenz, Doku auf GitHub Pages); offen nur die Punkte unter „Später“
 
 ## Ziel
 
@@ -69,11 +69,11 @@ Tempo entscheidet erst bei gleicher Trefferzahl.
 
 ## Voraussetzungen und Prüfpunkte vor dem Start
 
-- [x] **ghcr.io-Image**: anfangs privat (Login mit PAT `read:packages`); mit dem öffentlichen
-      Repository kann das Paket öffentlich gestellt werden (dann kein Login nötig).
+- [x] **ghcr.io-Image**: anfangs privat (Login mit PAT `read:packages`); seit 1.0.0 öffentlich,
+      der Pull ist ohne Login möglich.
 - [x] **Code-/Secret-Scanning**: im privaten Repo nicht verfügbar (kein GHAS), deshalb Trivy
-      als Tabelle im Log mit Abbruch bei kritischen/hohen Funden. Mit dem öffentlichen
-      Repository kommen CodeQL, Secret-Scanning und Branch-Schutz hinzu.
+      als Tabelle im Log mit Abbruch bei kritischen/hohen Funden. Seit dem öffentlichen
+      Repository zusätzlich CodeQL, Secret-Scanning mit Push-Protection und Branch-Schutz.
 - [x] **Actions-Minuten** für private Repos waren begrenzt: anfangs nur amd64. Veröffentlicht
       wird auf `develop`/`main` sowie bei Versionstags.
 - [x] **Server-Architektur**: amd64; das Image läuft zusätzlich auf arm64.
@@ -86,7 +86,7 @@ Tempo entscheidet erst bei gleicher Trefferzahl.
 
 ## Backlog
 
-Priorität: **MVP** = erste spielbare Version für das Team-Event; **Später** = danach.
+Priorität: **MVP** = erste spielbare Version für das Team-Event (in 1.0.0 umgesetzt); **Später** = danach.
 
 ### Epic 0 – Projektgrundlage (MVP)
 
@@ -180,9 +180,9 @@ Person-IDs unabhängig. Außerhalb dieser Liste dürfen Lösungsname und interne
 Lösungs-ID vor der Auflösung nirgends erscheinen, auch nicht im HTML, SSE oder
 in Bild-Metadaten. Die interne Lösungs-ID ist auch in der rohen Optionsliste verboten.
 
-### Epic 7 – Moderationsablauf und Abschlussbericht (Owner-Wunsch 2026-12-15)
+### Epic 7 – Moderationsablauf, Abschlussbericht und Release (Wunsch vom 2026-12-15)
 
-Entscheidungen: **E21** Steuerung dreigeteilt (links Start; mittig Zurück · Auflösen · Original anzeigen · Nächstes Bild; rechts destruktiv in Rot); „Überspringen“ entfällt als eigener Button. **E22** Zurück ist eine reine Rückblick-Ansicht der vorherigen, aufgelösten Runde (keine Abstimmung, Punkte unverändert), nur zwischen den Runden. **E23** Nach der Auflösung nur eine Kurzübersicht der Runde (Top 5 richtige Tipps nach Zeit, „x von y richtig“); Gesamt-Rangliste erst in der Siegerehrung. **E24** Abschlussbericht nur für Admin/API, mit Originalbildern, `no-store` und Vertraulichkeitshinweis. **E25** Der Bericht wird als PDF serverseitig in Go erzeugt (`GET …/report.pdf`, eigene Fußzeile „Seite x von y“, Bilder als JPEG ≤ 1600 px/400 dpi, unter 10 MB), weil Browser-Druck Kopf-/Fußzeilen ergänzt und je nach Plattform PDFs stark aufbläht; HTML bleibt als Vorschau.
+Entscheidungen: **E21** Steuerung dreigeteilt (links Start; mittig Zurück · Auflösen · Original anzeigen · Nächstes Bild; rechts destruktiv in Rot); „Überspringen“ entfällt als eigener Button. **E22** Zurück ist eine reine Rückblick-Ansicht der vorherigen, aufgelösten Runde (keine Abstimmung, Punkte unverändert), nur zwischen den Runden. **E23** Nach der Auflösung nur eine Kurzübersicht der Runde (Top 5 richtige Tipps nach Zeit, „x von y richtig“); Gesamt-Rangliste erst in der Siegerehrung. **E24** Abschlussbericht nur für Admin/API, mit Originalbildern, `no-store` und Vertraulichkeitshinweis. **E26** Lizenz MIT und öffentliches Repository/Paket ab 1.0.0; Releases über Tag `vX.Y.Z` auf `main` (siehe [releasing.md](releasing.md)). **E25** Der Bericht wird als PDF serverseitig in Go erzeugt (`GET …/report.pdf`, eigene Fußzeile „Seite x von y“, Bilder als JPEG ≤ 1600 px/400 dpi, unter 10 MB), weil Browser-Druck Kopf-/Fußzeilen ergänzt und je nach Plattform PDFs stark aufbläht; HTML bleibt als Vorschau.
 
 - [x] **Q-90** Kurzübersicht je Runde statt Zwischenstand: Top 5 richtige Tipps nach Antwortzeit (Name, Zeit mit einer Nachkommastelle, Rundenpunkte), „x von y richtig“, Gleichstände teilen den Platz; Teilnehmer zusätzlich mit eigenem Rundenergebnis, ohne Gesamtplatz.
 - [x] **Q-91** Neue Moderations-Steuerung: einzeilig, links Start, mittig Zurück/Auflösen/Original anzeigen/Nächstes Bild, rechts destruktive Aktionen; „Nächstes Bild“ überspringt eine offene Runde (mit Rückfrage) bzw. startet die nächste.
@@ -191,7 +191,8 @@ Entscheidungen: **E21** Steuerung dreigeteilt (links Start; mittig Zurück · Au
 - [x] **Q-94** Abschlussbericht als serverseitig erzeugtes PDF `GET …/report.pdf` (eigene Fußzeile „Seite x von y“ mittig, keine Browser-Kopf-/Fußzeilen, Tabellenumbruch mit wiederholtem Kopf, Bilder als JPEG mit Größenbudget, 18 Fotos unter 10 MB); Button „PDF herunterladen“ in der Siegerehrung.
 - [x] **Q-95** Verwaltung: Teilen-Button in der Aktionszeile, Übersichtskachel mit Gesamtstatistik (`GET /stats`: Quizze, Bilder, Speicher, Version).
 - [x] **Q-96** Release 1.0.0: stable-Kanal (`main` = `latest`, Tag `vX.Y.Z`), Multi-Arch amd64/arm64, Versionsinfo im Binary, GitHub Release; Doku unter `docs/` und als Pages-Seite.
-- [x] **Q-97** Repository öffentlich: CodeQL, SECURITY.md, Aufräumen alter `sha-`-Images, Secret-Scanning, Branch-Schutz für `main`/`develop`.
+- [x] **Q-97** Repository öffentlich: CodeQL, SECURITY.md, Aufräumen alter `sha-`-Images, Secret-Scanning, Branch-Schutz für `main`/`develop`; Datenschutz-Durchsicht von Baum und Historie ohne Funde.
+- [x] **Q-98** Lizenz MIT (`LICENSE`, `THIRD_PARTY_NOTICES.md` für die eingebetteten Go-Schriften, beides auch unter `/licenses` im Image); Container-Paket öffentlich.
 
 ### Später
 
@@ -203,4 +204,4 @@ Entscheidungen: **E21** Steuerung dreigeteilt (links Start; mittig Zurück · Au
 
 ## Offene Fragen
 
-Keine. Alle Fragen aus Runde 1 sind beantwortet und oben eingearbeitet.
+Keine. Alle Fragen sind beantwortet und oben eingearbeitet.
