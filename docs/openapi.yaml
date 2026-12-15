@@ -31,6 +31,36 @@ tags:
   - name: Spiel
     description: Zustandsübergänge, Teilnehmer und Wertung
 paths:
+  /stats:
+    get:
+      tags: [Quiz]
+      operationId: getStats
+      summary: Übersicht über alle Quizze und den belegten Speicher
+      description: Zählt Quizze (nicht gestartet, laufend, beendet), Personen, Bilder, Teilnehmer, gespielte Runden und abgegebene Tipps und summiert die Bilddateien sowie die Datenbank samt Write-Ahead-Log in Bytes.
+      responses:
+        "200":
+          description: Gesamtstatistik
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [quizzes, not_started, running, finished, persons, images, participants, rounds, answers, image_files, image_bytes, database_bytes, total_bytes]
+                properties:
+                  quizzes: { type: integer }
+                  not_started: { type: integer }
+                  running: { type: integer }
+                  finished: { type: integer }
+                  persons: { type: integer }
+                  images: { type: integer }
+                  participants: { type: integer }
+                  rounds: { type: integer }
+                  answers: { type: integer }
+                  image_files: { type: integer, description: Anzahl der Bilddateien (Original, gerendert, Vorschau) }
+                  image_bytes: { type: integer, format: int64 }
+                  database_bytes: { type: integer, format: int64 }
+                  total_bytes: { type: integer, format: int64 }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
   /quizzes:
     get:
       tags: [Quiz]

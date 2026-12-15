@@ -262,6 +262,10 @@ templ Admin(lang, qid string) {
 		<div class="row spread"><h1>{ tr(lang, "Quiz-Verwaltung", "Quiz management") }</h1><button id="logout" class="secondary">{ tr(lang, "Abmelden", "Log out") }</button></div>
 		<p class="notice">{ tr(lang, "Achtung: Diese Verwaltung zeigt Lösungen und Originalbilder. Für die Bildschirmfreigabe ausschließlich die Moderation verwenden.", "Warning: management shows solutions and original images. Share only the moderation window.") }</p>
 		if qid == "" {
+			<section id="admin-stats" class="card" aria-labelledby="stats-title" hidden>
+				<h2 id="stats-title">{ tr(lang, "Übersicht aller Quizze", "Overview of all quizzes") }</h2>
+				<dl id="stats-grid" class="stats-grid"></dl>
+			</section>
 			<form id="create-quiz" class="card row">
 				<label for="quiz-title">{ tr(lang, "Neues Quiz", "New quiz") }</label>
 				<input id="quiz-title" maxlength="120" required/>

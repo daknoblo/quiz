@@ -403,6 +403,7 @@ Unberechtigte Zugriffe auf Originale und Admin-Vorschaubilder liefern bewusst
 | Personen | `GET …/persons` (je Person `image_count`/`has_image`), `POST …/persons` und `POST …/persons/bulk` (reine Antwortoptionen), `GET/PUT/DELETE …/persons/{person}` |
 | Bilder | `GET/POST …/images` (Upload multipart mit `person_id` **oder** `person_name`), `GET/PUT/DELETE …/images/{image}`, `PUT …/images/order`; jedes Bild enthält `stickers` und die Anzahl `sticker_count` |
 | Bildreihenfolge | `PUT …/content/order` (gleichbedeutend mit `PUT …/images/order`; vollständige Liste der Bild-IDs, IDs von Personen ohne Bild werden ignoriert), `POST …/content/shuffle` (mischt nur Bilder, mindestens zwei) |
+| Gesamtübersicht | `GET /api/v1/stats` (Anzahl Quizze nach Stand, Personen, Bilder, Teilnehmer, Runden, Tipps sowie Speicher für Bilddateien, Datenbank und gesamt; auch als Kachel oben in der Quiz-Verwaltung) |
 | Teilen | `GET …/share` (Direktlink, Quiz-ID, PIN und fertiger Teilen-Text als `text`/`html`), `GET …/qr` (PNG des Direktlinks ohne PIN) |
 | Geschützte Admin-Bilder | `GET …/images/{image}/original` (ohne Sticker), `GET …/images/{image}/thumbnail` (Vorschau **mit** Stickern) |
 | Sticker | `GET/POST/PUT …/images/{image}/stickers`, `GET/PUT/DELETE …/stickers/{sticker}` |

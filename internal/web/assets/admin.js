@@ -78,8 +78,36 @@
     $("admin-pin").textContent = share.pin;
     document.querySelectorAll("[data-join-link]").forEach((a) => { a.href = share.url; a.removeAttribute("aria-disabled"); });
   };
+  const size = (bytes) => {
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    let value = bytes, unit = 0;
+    while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
+    return `${value.toLocaleString(document.documentElement.lang, { maximumFractionDigits: unit === 0 ? 0 : 1 })} ${units[unit]}`;
+  };
+  const renderStats = (s) => {
+    const count = (n) => n.toLocaleString(document.documentElement.lang);
+    const items = [
+      [t("Quizze", "Quizzes"), count(s.quizzes), `${count(s.finished)} ${t("beendet", "finished")} · ${count(s.running)} ${t("laufend", "running")} · ${count(s.not_started)} ${t("nicht gestartet", "not started")}`],
+      [t("Bilder", "Pictures"), count(s.images)],
+      [t("Personen", "People"), count(s.persons)],
+      [t("Teilnehmer", "Participants"), count(s.participants)],
+      [t("Gespielte Runden", "Rounds played"), count(s.rounds)],
+      [t("Abgegebene Tipps", "Guesses submitted"), count(s.answers)],
+      [t("Speicher Bilder", "Picture storage"), size(s.image_bytes), `${count(s.image_files)} ${t("Dateien", "files")}`],
+      [t("Datenbank", "Database"), size(s.database_bytes)],
+      [t("Speicher gesamt", "Total storage"), size(s.total_bytes)]
+    ];
+    $("stats-grid").replaceChildren(...items.map(([label, value, detail]) => {
+      const item = node("div", undefined, "stat");
+      item.append(node("dt", label), node("dd", value));
+      if (detail) item.append(node("small", detail, "muted"));
+      return item;
+    }));
+    $("admin-stats").hidden = false;
+  };
   const refresh = async () => {
     if (!qid) {
+      api("/admin/api/stats").then(renderStats).catch(() => { $("admin-stats").hidden = true; });
       const quizzes = await api("/admin/api/quizzes");
       $("admin-list").replaceChildren(...quizzes.map((q) => quizCard(q, t("Verwalten →", "Manage →"), `/admin/quizzes/${q.id}`)));
       return;
