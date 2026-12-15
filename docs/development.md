@@ -37,9 +37,9 @@ Version `:X.Y.Z` samt GitHub Release; jeweils für linux/amd64 und linux/arm64, 
 SBOM/Provenance, Trivy-Scan (Abbruch bei HIGH/CRITICAL, auch unbehobene) und
 Container-Smoke-Test vor der Veröffentlichung. Pull Requests durchlaufen den
 Release-Kandidaten-Build samt SBOM, Trivy und Smokes, veröffentlichen aber nichts.
-Actions sind per Commit-SHA gepinnt. Kein CodeQL und kein SARIF-Upload, solange das
-Repository privat ist (kein GHAS). Dependabot zielt für Go, Actions und Docker auf
-`develop`.
+Actions sind per Commit-SHA gepinnt. CodeQL analysiert Go-Code und Workflows
+(bei jeder Änderung und wöchentlich), Dependabot zielt für Go, Actions und Docker
+auf `develop`.
 
 Die Dokumentation liegt als Markdown in `docs/`; `tools/site` rendert sie mit dem
 README zu einer statischen Seite (`cd tools/site && go run . -repo ../.. -out ../../site`).

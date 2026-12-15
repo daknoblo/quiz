@@ -5,7 +5,7 @@
 [![Go](https://img.shields.io/github/go-mod/go-version/daknoblo/quiz)](go.mod)
 [![Lizenz: proprietär](https://img.shields.io/badge/lizenz-propriet%C3%A4r-lightgrey.svg)](LICENSE)
 [![GHCR](https://img.shields.io/badge/ghcr.io-quiz-blue?logo=docker)](https://github.com/daknoblo/quiz/pkgs/container/quiz)
-[![Doku](https://img.shields.io/badge/doku-docs%2F-b11f4b)](docs/installation.md)
+[![Doku](https://img.shields.io/badge/doku-github%20pages-b11f4b)](https://daknoblo.github.io/quiz/)
 
 Ein moderiertes Bilderrätsel fürs Team: alte Fotos erkennen, gemeinsam tippen und
 am Ende die Rangliste feiern. Bis zu **30 Teilnehmer je Quiz**, ohne Konto.
@@ -62,8 +62,7 @@ stehen in den [Releases](https://github.com/daknoblo/quiz/releases); der Ablauf 
 | [Entwicklung](docs/development.md) | Bauen, Tests, CI |
 | [Releases](docs/releasing.md) | Kanäle, Versionen, Release-Ablauf |
 
-Die Seiten lassen sich mit `tools/site` zu einer statischen Website rendern; sie wird
-auf GitHub Pages veröffentlicht, sobald das Repository öffentlich ist.
+Dieselben Seiten gibt es als Website: <https://daknoblo.github.io/quiz/> (gebaut mit `tools/site`).
 
 ## Datenschutz-Hinweis
 

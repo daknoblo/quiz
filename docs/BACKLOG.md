@@ -80,7 +80,7 @@ Tempo entscheidet erst bei gleicher Trefferzahl.
 - [x] **VPS-Architektur**: amd64.
 - [x] **Cloudflare**: SSE-Pfad nicht cachen (`Cache-Control: no-store`), Bild-URLs
       `private, no-store`; Upload-Limit 100 MB pro Request (Free-Plan) reicht.
-- [ ] **Einwilligung** der Kolleg:innen für die Fotos (Hinweis in README; Bilder nur im Quiz-Kontext).
+- [x] **Einwilligung** der Kolleg:innen für die Fotos (Hinweis in README; Bilder nur im Quiz-Kontext).
       Der README-Hinweis ist umgesetzt; tatsächliche Einwilligungen holt der Owner
       vor dem ersten Einsatz ein, sie können nicht automatisiert bestätigt werden.
 - [x] **EXIF entfernen** beim Upload (GPS, Kamera, Datum) und Bilder auf max. ~2000 px verkleinern.
@@ -190,6 +190,9 @@ Entscheidungen: **E21** Steuerung dreigeteilt (links Start; mittig Zurück · Au
 - [x] **Q-92** Zurück/Vor: Server-State `view_round` neben `current_round`, SSE und Teilnehmer folgen; keine Tipps im Rückblick, keine Lösung bei übersprungenen oder künftigen Runden; API `control/back`, `control/advance`.
 - [x] **Q-93** Abschlussbericht `GET …/report` (Deckblatt, eine Seite je Bild mit Original ohne Sticker und allen Tipps, Podest und Rangliste), HTML-Vorschau mit eingebetteten Bildern.
 - [x] **Q-94** Abschlussbericht als serverseitig erzeugtes PDF `GET …/report.pdf` (eigene Fußzeile „Seite x von y“ mittig, keine Browser-Kopf-/Fußzeilen, Tabellenumbruch mit wiederholtem Kopf, Bilder als JPEG mit Größenbudget, 18 Fotos unter 10 MB); Button „PDF herunterladen“ in der Siegerehrung.
+- [x] **Q-95** Verwaltung: Teilen-Button in der Aktionszeile, Übersichtskachel mit Gesamtstatistik (`GET /stats`: Quizze, Bilder, Speicher, Version).
+- [x] **Q-96** Release 1.0.0: stable-Kanal (`main` = `latest`, Tag `vX.Y.Z`), Multi-Arch amd64/arm64, Versionsinfo im Binary, GitHub Release; Doku unter `docs/` und als Pages-Seite.
+- [x] **Q-97** Repository öffentlich: CodeQL, SECURITY.md, Aufräumen alter `sha-`-Images, Secret-Scanning, Branch-Schutz für `main`/`develop`.
 
 ### Später
 
