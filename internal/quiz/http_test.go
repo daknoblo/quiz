@@ -436,3 +436,20 @@ func TestStalledImageReaderDoesNotBlockOtherRequests(t *testing.T) {
 	}
 	f.requireResponsive(handler)
 }
+
+// editQuiz changes the stored quiz directly, e.g. to set exact answer times.
+func (f *fixture) editQuiz(fn func(q *Quiz)) {
+	f.t.Helper()
+	f.app.mu.Lock()
+	defer f.app.mu.Unlock()
+	q, err := f.app.store.Get(f.quiz.ID)
+	if err == nil {
+		fn(q)
+		if err = f.app.store.Save(q); err == nil {
+			f.app.publish(q)
+		}
+	}
+	if err != nil {
+		f.t.Fatal(err)
+	}
+}

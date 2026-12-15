@@ -34,30 +34,34 @@ type Reveal struct {
 // PublicState is a whitelist, never a marshaled Quiz/Photo/Round. In particular
 // the roster keys are independent of internal person IDs and carry no solution marker.
 type PublicState struct {
-	QuizID            string       `json:"quiz_id"`
-	Title             string       `json:"title"`
-	Phase             string       `json:"phase"`
-	ServerTime        int64        `json:"server_time"`
-	RoundID           string       `json:"round_id,omitempty"`
-	RoundNo           int          `json:"round_no"`
-	RoundCount        int          `json:"round_count"`
-	StartedAt         int64        `json:"started_at,omitempty"`
-	ImageURL          string       `json:"image_url,omitempty"`
-	Text              string       `json:"text,omitempty"`
-	Options           []Choice     `json:"options"`
-	Players           []string     `json:"players"`
-	Guessed           int          `json:"guessed"`
-	Total             int          `json:"total"`
-	OwnChoice         string       `json:"own_choice,omitempty"`
-	OwnID             string       `json:"own_id,omitempty"`
-	OwnName           string       `json:"own_name,omitempty"`
-	BonusSeconds      int          `json:"bonus_seconds"`
-	WaitingForRelease bool         `json:"waiting_for_release"`
-	Reveal            *Reveal      `json:"reveal,omitempty"`
-	Standings         []Standing   `json:"standings"`
-	OriginalURL       string       `json:"original_url,omitempty"`
-	Finale            *FinaleState `json:"finale,omitempty"`
-	FinalePending     bool         `json:"finale_pending"`
+	QuizID            string   `json:"quiz_id"`
+	Title             string   `json:"title"`
+	Phase             string   `json:"phase"`
+	ServerTime        int64    `json:"server_time"`
+	RoundID           string   `json:"round_id,omitempty"`
+	RoundNo           int      `json:"round_no"`
+	RoundCount        int      `json:"round_count"`
+	StartedAt         int64    `json:"started_at,omitempty"`
+	ImageURL          string   `json:"image_url,omitempty"`
+	Text              string   `json:"text,omitempty"`
+	Options           []Choice `json:"options"`
+	Players           []string `json:"players"`
+	Guessed           int      `json:"guessed"`
+	Total             int      `json:"total"`
+	OwnChoice         string   `json:"own_choice,omitempty"`
+	OwnID             string   `json:"own_id,omitempty"`
+	OwnName           string   `json:"own_name,omitempty"`
+	BonusSeconds      int      `json:"bonus_seconds"`
+	WaitingForRelease bool     `json:"waiting_for_release"`
+	Reveal            *Reveal  `json:"reveal,omitempty"`
+	// Summary is the short overview of the shown, resolved round; there is no running total before the awards.
+	Summary *RoundSummary `json:"summary,omitempty"`
+	// ViewRound is set while the moderator pages back; the state then shows that earlier round, read-only.
+	ViewRound     string       `json:"view_round,omitempty"`
+	Standings     []Standing   `json:"standings"`
+	OriginalURL   string       `json:"original_url,omitempty"`
+	Finale        *FinaleState `json:"finale,omitempty"`
+	FinalePending bool         `json:"finale_pending"`
 	// UncoveredImages is set for the moderator in the lobby only: pictures without stickers.
 	UncoveredImages int `json:"uncovered_images,omitempty"`
 }
@@ -97,14 +101,18 @@ func project(q *Quiz, player *Participant, now time.Time) PublicState {
 		v.OwnID = player.ID
 		v.OwnName = player.Name
 	}
-	r := q.round()
-	if player != nil && r != nil && player.BlockedRound == r.ID {
+	r := q.shown()
+	if player != nil && r != nil && player.BlockedRound == q.Current {
 		if q.Phase != "finished" {
 			v.Phase, v.WaitingForRelease = "lobby", true
 		}
 		r = nil
 	}
+	viewing := r != nil && q.viewing()
 	if r != nil {
+		if viewing {
+			v.Phase, v.ViewRound, v.RoundNo = r.Status, r.ID, q.roundIndex(r.ID)+1
+		}
 		if r.BonusSeconds > 0 {
 			v.BonusSeconds = r.BonusSeconds
 		}
@@ -138,9 +146,12 @@ func project(q *Quiz, player *Participant, now time.Time) PublicState {
 					}
 				}
 			}
+			if q.Phase != "finished" {
+				v.Summary = q.summary(*r)
+			}
 		}
 	}
-	v.FinalePending = (q.Phase == "revealed" || q.Phase == "skipped") && len(q.Rounds) >= len(q.Images)
+	v.FinalePending = !viewing && (q.Phase == "revealed" || q.Phase == "skipped") && len(q.Rounds) >= len(q.Images)
 	if q.Phase == "finished" {
 		v.Finale = &FinaleState{Total: len(q.Participants)}
 		for _, row := range q.standings() {
@@ -150,12 +161,6 @@ func project(q *Quiz, player *Participant, now time.Time) PublicState {
 			}
 		}
 		v.Finale.Complete = v.Finale.Revealed == v.Finale.Total
-	} else if (q.Phase == "revealed" || q.Phase == "skipped") && !v.FinalePending {
-		for _, row := range q.standings() {
-			if row.Rank <= 10 || (player != nil && row.ID == player.ID) {
-				v.Standings = append(v.Standings, row)
-			}
-		}
 	}
 	return v
 }
@@ -314,7 +319,7 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	round := q.round()
-	if q.Phase != "question" || round == nil || round.Status != "question" || round.ID != body.RoundID || player.BlockedRound == round.ID {
+	if q.Phase != "question" || q.ViewRound != "" || round == nil || round.Status != "question" || round.ID != body.RoundID || player.BlockedRound == round.ID {
 		return problem(409, "Runde nicht aktiv / round is not active")
 	}
 	personID := ""
@@ -357,12 +362,12 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	round := q.round()
+	round := q.shown()
 	_, admin := s.adminSession(r)
 	player := q.player(r)
 	if round == nil || round.Media != r.PathValue("cap") ||
 		(round.Status != "question" && round.Status != "revealed") ||
-		((player == nil || player.BlockedRound == round.ID) && !admin) {
+		((player == nil || player.BlockedRound == q.Current) && !admin) {
 		return problem(404, "Bild nicht gefunden / image not found")
 	}
 	p := q.photo(round.ImageID)

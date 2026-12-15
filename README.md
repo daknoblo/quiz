@@ -143,19 +143,22 @@ kennt, sieht weder Titel noch Teilnehmerzahlen noch sonst etwas über ein Quiz.
    Text zum manuellen Kopieren mit Strg+C. Die Moderationsansicht und der Dialog für
    Teilnehmer zeigen QR-Code, Quiz-ID und Link, **nie die PIN**; deren Kopier-Text
    enthält entsprechend keine PIN-Zeile.
-   Die Moderations-Steuerung bleibt in jeder Breite **einzeilig**: Ablauf (Start,
-   Auflösen, Nächste Runde) ist farbig hervorgehoben, Überspringen und
-   „Original anzeigen“ sind neutral, die destruktiven Aktionen (Beenden, Runde neu
-   starten, Quiz zurücksetzen) stehen rot am rechten Rand. Jeder Button hat ein
-   lokales Inline-SVG-Icon; bei wenig Platz entfallen zuerst die Texte der
-   destruktiven, dann der neutralen, zuletzt der Ablauf-Buttons (Icon mit Tooltip
-   und `aria-label` bleibt). Deaktivierte Buttons erscheinen grau mit gestrichelter
-   Kontur; die Bestätigungen für Neustart, Zurücksetzen und Beenden bleiben.
-5. Start → Auflösen → Nächste Runde. Überspringen gibt keine Punkte und verrät
-   keine Lösung; Beenden überspringt eine noch aktive Runde und öffnet die Siegerehrung.
-   Nach dem letzten aufgelösten Bild führt **„Zum Finale“** dorthin. Der letzte
-   Zwischenstand wird bewusst nicht mehr ausgegeben, damit die Sieger nicht vorab
-   feststehen. Über **„Nächsten Platz aufdecken“** gibt der Moderator die Plätze
+   Die Moderations-Steuerung bleibt in jeder Breite **einzeilig** und ist dreigeteilt:
+   links **Start**, mittig zentriert **Zurück · Auflösen · Original anzeigen ·
+   Nächstes Bild** (Ablauf ist farbig hervorgehoben, Auflösen und Original
+   anzeigen liegen direkt nebeneinander), rechts in Rot die destruktiven Aktionen
+   (Beenden, Runde neu starten, Quiz zurücksetzen). Jeder Button hat ein lokales
+   Inline-SVG-Icon; bei wenig Platz entfallen zuerst die Texte der rechten und
+   linken Gruppe, dann die der mittleren (Icon mit Tooltip und `aria-label`
+   bleibt). Deaktivierte Buttons erscheinen grau mit gestrichelter Kontur; die
+   Bestätigungen für Neustart, Zurücksetzen und Beenden bleiben.
+5. Start → Auflösen → Nächstes Bild. **„Nächstes Bild“** bei einer noch nicht
+   aufgelösten Runde überspringt sie (nach Rückfrage „Runde ohne Auflösung
+   überspringen?“): Das gibt keine Punkte und verrät keine Lösung. Bei einer
+   aufgelösten oder übersprungenen Runde startet es die nächste. Beenden überspringt
+   eine noch aktive Runde und öffnet die Siegerehrung.
+   Nach dem letzten aufgelösten Bild führt **„Zum Finale“** dorthin. Über
+   **„Nächsten Platz aufdecken“** gibt der Moderator die Plätze
    vom letzten bis zum ersten Rang frei; Gleichstände werden gemeinsam aufgedeckt.
    **„Runde neu starten“** entfernt nur Tipps und Punkte der aktuellen Bildrunde,
    startet deren Uhr neu und gibt das Bild erneut frei; frühere Runden bleiben
@@ -163,6 +166,37 @@ kennt, sieht weder Titel noch Teilnehmerzahlen noch sonst etwas über ein Quiz.
    bringt dieselben Teilnehmer wieder in die Lobby. Beide Aktionen benötigen
    eine ausdrückliche Bestätigung. Einzelne Teilnahmen können ebenfalls oben in
    den Einstellungen entfernt werden.
+6. **Zurück** zeigt auf allen Bildschirmen die vorherige Runde erneut, aufgelöst
+   (Bild mit Lösung und Kurzübersicht), als reine Rückblick-Ansicht: keine erneute
+   Abstimmung, Punkte und Rangfolge bleiben unverändert, Teilnehmer-Geräte folgen
+   der Moderationsansicht und dürfen nicht tippen. Mehrfaches Zurück geht bis zum
+   ersten Bild; **Nächstes Bild** blättert wieder vorwärts bis zur aktuellen Runde
+   und startet erst danach eine neue. Eine übersprungene Runde erscheint im
+   Rückblick ohne Bild und ohne Lösung („nicht gewertet“). Zurück ist nur
+   zwischen den Runden möglich (nach Auflösen oder Überspringen), nie während
+   eine Runde läuft, damit niemandem Tippzeit verloren geht; Auflösen, Überspringen
+   und Rundenneustart sind im Rückblick gesperrt.
+7. **Kurzübersicht statt Zwischenstand:** Nach jeder Auflösung zeigt die App
+   keine Gesamt-Rangliste, sondern die Übersicht dieser Runde: die fünf
+   schnellsten richtigen Tipps mit Name, Zeit (eine Nachkommastelle) und Punkten
+   dieser Runde sowie „x von y richtig“ (y = alle Teilnehmer; bei gleicher Zeit
+   teilen sich Tipps den Platz und stehen alphabetisch). Teilnehmer sehen zusätzlich ihr eigenes Ergebnis der Runde
+   (richtig/falsch, Zeit, Punkte), aber keinen Gesamtplatz. Die Gesamt-Rangliste
+   erscheint erst in der Siegerehrung.
+8. **Abschlussbericht:** In der Siegerehrung erzeugt **„Bericht erstellen“**
+   (nur Moderation/Admin, nach dem letzten aufgedeckten Platz; nie für Teilnehmer)
+   eine druckoptimierte Seite in einem neuen Tab: Deckblatt (Titel, Datum,
+   Teilnehmer, Bilder), je Bild eine Seite mit dem Originalbild ohne Sticker,
+   richtigem Namen, Begleittext und den Tipps aller Teilnehmer (richtig vor
+   falsch, dann nach Zeit, „Kein Tipp“ ebenfalls; übersprungene Runden sind
+   gekennzeichnet), zuletzt Podest und vollständige Rangliste. Drucken bzw. „Als
+   PDF speichern“ übernimmt der Browser (`@media print`, A4, Seitenumbrüche);
+   „Als HTML herunterladen“ liefert dieselbe Seite als Datei mit eingebetteten
+   Bildern. Der Bericht enthält Originalfotos und ist deshalb auf jeder Seite als
+   „Vertraulich – enthält Originalfotos“ markiert, `no-store` und nur mit
+   Admin-Session oder API-Token abrufbar, erst nach Quizende. Die Bilder sind auf
+   höchstens 1600 px verkleinert und als JPEG eingebettet; die Seite braucht keine
+   externen Ressourcen.
 
 Die Personenliste ist in jeder Runde gleich und alphabetisch sortiert. Personen,
 Bilder, Zuordnungen und Sticker werden beim Start eingefroren; so kann die Liste
@@ -367,8 +401,8 @@ Unberechtigte Zugriffe auf Originale und Admin-Vorschaubilder liefern bewusst
 | Teilen | `GET …/share` (Direktlink, Quiz-ID, PIN und fertiger Teilen-Text als `text`/`html`), `GET …/qr` (PNG des Direktlinks ohne PIN) |
 | Geschützte Admin-Bilder | `GET …/images/{image}/original` (ohne Sticker), `GET …/images/{image}/thumbnail` (Vorschau **mit** Stickern) |
 | Sticker | `GET/POST/PUT …/images/{image}/stickers`, `GET/PUT/DELETE …/stickers/{sticker}` |
-| Moderation | `POST …/control/{start\|next\|reveal\|skip\|stop\|restart\|reset\|reveal-result}` |
-| Ergebnisse/Teilnahme | `GET …/results`, `GET …/results/{participant}`, `GET …/participants`, `DELETE …/participants/{participant}` |
+| Moderation | `POST …/control/{start\|next\|advance\|back\|reveal\|skip\|stop\|restart\|reset\|reveal-result}` (`advance` = „Nächstes Bild“: offene Runde überspringen, im Rückblick vorwärts, sonst `next`; `back` = vorheriges Bild im Rückblick, `view_round` im Quiz-JSON) |
+| Ergebnisse/Teilnahme | `GET …/results`, `GET …/results/{participant}`, `GET …/report` (Abschlussbericht als druckoptimiertes HTML mit eingebetteten Originalbildern, nur nach Quizende, `?download=1` als Datei), `GET …/participants`, `DELETE …/participants/{participant}` |
 
 Personen und Bilder sind unabhängig: Eine Person kann nur Antwortoption sein
 (ohne Bild) oder ein oder mehrere Bilder haben.
@@ -447,6 +481,9 @@ curl --fail-with-body "$QUIZ_BASE_URL/api/v1/quizzes/$QUIZ_ID/images" \
   -F "person_id=$PERSON_ID" -F 'text=Ein altes Foto' -F 'file=@foto.jpg'
 curl --fail-with-body "$QUIZ_BASE_URL/api/v1/quizzes/$QUIZ_ID/control/start" \
   -H "Authorization: Bearer $QUIZ_API_TOKEN" -X POST
+# Nach Quizende: Abschlussbericht (HTML mit eingebetteten Originalbildern, vertraulich) als Datei laden:
+curl --fail-with-body -o bericht.html "$QUIZ_BASE_URL/api/v1/quizzes/$QUIZ_ID/report?download=1" \
+  -H "Authorization: Bearer $QUIZ_API_TOKEN"
 ```
 
 Browser-Teilnahme beginnt mit `POST /public/join` und dem Body
@@ -536,6 +573,13 @@ Teilnahme oder Admin-Session und sind nur für die aktuelle aktive/aufgelöste
 Runde abrufbar. Sie enthalten keine Original-Dateinamen oder Inhalts-Hashes.
 Die Verwaltung warnt vor Lösungsnamen im Begleittext; inhaltliche Hinweise,
 erkennbare Hintergründe oder bereits gemachte Screenshots kann sie nicht verhindern.
+Im Rückblick („Zurück“) zeigen alle Bildschirme nur frühere, bereits aufgelöste Runden;
+übersprungene Runden bleiben ohne Bild und Lösung, künftige Runden sind nie erreichbar.
+Der Abschlussbericht enthält die **unverdeckten Originalfotos** und ist deshalb nur mit
+Admin-Session oder API-Token und erst nach Quizende abrufbar, `Cache-Control: no-store`,
+mit eigener Content-Security-Policy ohne externe Ressourcen und dem Hinweis
+„Vertraulich – enthält Originalfotos“ auf jeder Seite. Den heruntergeladenen
+Bericht wie die Originale behandeln und nach dem Einsatz löschen.
 
 **Vor dem Upload Einwilligung aller abgebildeten Personen einholen.** Bilder,
 Begleittexte und Namen nur für dieses Quiz verwenden und danach das Quiz löschen.

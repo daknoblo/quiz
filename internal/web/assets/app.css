@@ -178,34 +178,43 @@ footer { color: var(--cp-text-muted); padding: 24px 32px; text-align: center; fo
 .joined-as { font-weight: 650; color: var(--cp-accent); }
 .controls { container-type: inline-size; }
 .moderator-label { display: block; margin-bottom: 12px; color: var(--cp-text-muted); }
-.control-row { display: flex; flex-wrap: nowrap; align-items: center; gap: 16px; }
-.control-group { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; flex-shrink: 0; }
-.control-danger { margin-left: auto; }
+.control-row { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-items: center; gap: 16px; }
+.control-group { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
+.control-start { justify-self: start; }
+.control-danger { justify-self: end; }
 .control-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 14px; white-space: nowrap; flex-shrink: 0; }
 .control-btn .icon { flex-shrink: 0; }
 .control-btn:disabled { background: var(--cp-surface-soft); color: var(--cp-text-muted); border: 1px dashed var(--cp-border-strong); opacity: .65; }
 .control-btn:disabled:hover { background: var(--cp-surface-soft); color: var(--cp-text-muted); }
 .control-btn.danger:not(:disabled) { border-color: var(--cp-danger); color: var(--cp-danger); }
 .control-btn.danger:not(:disabled):hover { background: var(--cp-danger); color: var(--cp-surface); }
-/* One row at every width. Labels drop out stepwise: destructive group, then neutral group, then primary group; icons keep title and aria-label. */
-@container (max-width: 1310px) {
+/* One row at every width. Labels drop out stepwise: side groups first, then the centred navigation; icons keep title and aria-label. */
+@container (max-width: 1700px) {
   .control-danger .label { display: none; }
   .control-danger .control-btn { padding: 8px 10px; }
 }
-@container (max-width: 930px) {
-  .control-neutral .label { display: none; }
-  .control-neutral .control-btn { padding: 8px 10px; }
-}
-@container (max-width: 680px) {
-  .control-primary .label { display: none; }
-  .control-primary .control-btn { padding: 8px 10px; }
-  .control-row { justify-content: space-between; gap: 6px; }
+@container (max-width: 1000px) {
+  .control-nav .label, .control-start .label { display: none; }
+  .control-nav .control-btn, .control-start .control-btn { padding: 8px 10px; }
 }
 @container (max-width: 420px) {
   .control-row, .control-group { gap: 4px; }
   .control-row .control-btn { padding: 6px; }
   .control-btn .icon { width: 18px; height: 18px; }
 }
+.view-badge { display: inline-block; margin: 8px 0 0; padding: 3px 12px; border: 1px solid var(--cp-warning); border-radius: 999px; background: #fef3c7; color: #92400e; font-size: .875rem; font-weight: 650; }
+html[data-theme="dark"] .view-badge { background: #3b2a08; color: #fcd34d; }
+.reveal-grid { margin-top: 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start; }
+.reveal-grid > .card { margin: 0; }
+#summary-title { margin-top: 0; }
+.summary-count { font-size: 1.25rem; font-weight: 700; margin: 4px 0 12px; }
+.summary-top { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.summary-top li { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--cp-border); border-radius: .625rem; background: var(--cp-surface); font-variant-numeric: tabular-nums; }
+.summary-top li.own { background: var(--cp-accent-soft); border-color: var(--cp-accent); }
+.summary-name { min-width: 0; overflow-wrap: anywhere; }
+.summary-time, .summary-points { white-space: nowrap; }
+.summary-points { font-weight: 700; }
+.summary-top li.summary-empty { display: block; color: var(--cp-text-muted); }
 .chips { list-style: none; display: flex; gap: 8px; flex-wrap: wrap; padding: 0; }
 .chips li { padding: 8px 16px; background: var(--cp-surface-soft); border-radius: .625rem; border: 1px solid var(--cp-border); }
 .photo-frame { display: grid; place-items: center; border: 1px solid var(--cp-border); border-radius: 16px; overflow: hidden; background: var(--cp-surface); min-height: 160px; }

@@ -381,6 +381,20 @@
     table.append(head, body);
     $("round-results").replaceChildren(table);
   };
+  // Short overview of the resolved round: the fastest correct guesses. There is no running total before the awards.
+  const renderSummary = () => {
+    const summary = state.summary;
+    $("round-summary").hidden = !summary || state.phase !== "revealed" || !entered || $("round-panel").hidden;
+    if (!summary) return;
+    $("summary-count").textContent = t(`${summary.correct} von ${summary.total} richtig`, `${summary.correct} of ${summary.total} correct`);
+    const own = state.own_name;
+    $("summary-top").replaceChildren(...(summary.top.length ? summary.top.map((row) => {
+      const item = node("li", undefined, row.name === own && !moderator ? "own" : "");
+      item.append(node("span", `${row.rank}.`, "summary-rank"), node("strong", row.name, "summary-name"),
+        node("span", formatTime(row.elapsed_ms), "summary-time"), node("span", `${row.points} ${t("Punkte", "points")}`, "summary-points"));
+      return item;
+    }) : [node("li", t("Niemand hat richtig getippt.", "Nobody guessed correctly."), "summary-empty")]));
+  };
   const renderScores = () => {
     const finale = state.finale;
     $("finale-controls").hidden = !finale;
@@ -455,6 +469,8 @@
     $("quiz-overview").hidden = !onOverview;
     $("show-overview").hidden = onOverview || moderator;
     if (!onOverview) $("round-label").textContent = `${t("Runde", "Round")} ${state.round_no} / ${state.round_count}`;
+    $("view-badge").hidden = onOverview || !state.view_round;
+    $("view-badge").textContent = t("Rückblick · nur Ansicht, keine Wertung", "Review · view only, no scoring");
     $("players").replaceChildren(...state.players.map((name) => node("li", name)));
     const roundVisible = !onOverview && ["question", "revealed"].includes(state.phase);
     $("round-panel").hidden = !roundVisible;
@@ -485,6 +501,7 @@
       ? `${t("Dein letzter Tipp nach", "Your last guess after")} ${formatTime(result.elapsed_ms)}` : "";
     $("round-award").textContent = result && !moderator
       ? `${result.base_points} ${t("Basispunkte", "base points")} + ${result.bonus_points} ${t("Zeitbonus", "speed bonus")} = ${result.points} ${t("Punkte", "points")}` : "";
+    renderSummary();
     $("answer-panel").hidden = state.phase !== "question";
     $("answer-timing-hint").textContent = t(`Tipps bis zur Auflösung änderbar. Nach ${state.bonus_seconds} Sekunden weiterhin möglich, aber ohne Zeitbonus.`,
       `Change your guess until reveal. Guesses remain possible after ${state.bonus_seconds} seconds, without a speed bonus.`);
@@ -521,21 +538,29 @@
     filter();
     $("phase-message").hidden = onOverview || (!state.finale_pending && !["skipped", "finished"].includes(state.phase));
     $("phase-message").textContent = state.finale_pending ? t("Alle Bilder sind durch – gleich beginnt die Siegerehrung!", "All pictures are done – the awards are about to begin!")
-      : state.phase === "skipped" ? t("Runde übersprungen. Warte auf die nächste Runde.", "Round skipped. Waiting for the next round.")
+      : state.phase === "skipped" && state.view_round ? t("Diese Runde wurde ohne Auflösung übersprungen und nicht gewertet.", "This round was skipped without a reveal and not scored.")
+        : state.phase === "skipped" ? t("Runde übersprungen. Warte auf die nächste Runde.", "Round skipped. Waiting for the next round.")
         : t("Quiz beendet – danke fürs Mitspielen!", "Quiz finished – thanks for playing!");
-    $("score-panel").hidden = onOverview || state.finale_pending || !["revealed", "skipped", "finished"].includes(state.phase);
-    $("score-title").textContent = state.phase === "finished" ? t("Siegerehrung · Treffer vor Tempo", "Awards · accuracy before speed")
-      : moderator ? t("Zwischenstand · Top 10", "Standings · top 10") : t("Zwischenstand · Top 10 + dein Platz", "Standings · top 10 + your place");
+    $("score-panel").hidden = onOverview || state.phase !== "finished";
+    $("score-title").textContent = t("Siegerehrung · Treffer vor Tempo", "Awards · accuracy before speed");
+    const report = $("open-report");
+    if (report) {
+      report.disabled = !state.finale?.complete;
+      report.title = state.finale?.complete ? t("Druckoptimierten Abschlussbericht in neuem Tab öffnen", "Open the print-optimized final report in a new tab") : t("Nach der Siegerehrung verfügbar", "Available after the awards");
+    }
     renderScores();
     document.querySelectorAll("[data-control]").forEach((b) => {
       const action = b.dataset.control;
+      const resolved = ["revealed", "skipped"].includes(state.phase);
       b.disabled = action === "start" ? state.phase !== "lobby"
         : action === "reveal-result" ? state.phase !== "finished" || !state.finale || state.finale.complete
-        : ["restart", "reset"].includes(action) ? state.round_no === 0
-        : ["reveal", "skip"].includes(action) ? state.phase !== "question"
-          : action === "next" ? !["revealed", "skipped"].includes(state.phase)
+        : action === "back" ? !resolved || state.round_no <= 1
+        : action === "restart" ? state.round_no === 0 || !!state.view_round
+        : action === "reset" ? state.round_no === 0
+        : action === "reveal" ? state.phase !== "question"
+          : action === "next" ? !["question", "revealed", "skipped"].includes(state.phase)
             : state.phase === "finished";
-      if (action === "next") setLabel(b, state.finale_pending ? t("Zum Finale", "Start awards") : t("Nächste Runde", "Next round"));
+      if (action === "next") setLabel(b, state.finale_pending ? t("Zum Finale", "Start awards") : t("Nächstes Bild", "Next picture"));
     });
     clock();
   };
@@ -580,7 +605,13 @@
     error(new Error(t("Das Bild konnte nicht geladen werden.", "The picture could not be loaded.")));
     if (useOriginal) { useOriginal = false; renderPicture(); }
   });
+  $("open-report")?.addEventListener("click", () => {
+    if (state?.finale?.complete) window.open(`/admin/api/quizzes/${qid}/report`, "_blank", "noopener");
+  });
   document.querySelectorAll("[data-control]").forEach((b) => b.addEventListener("click", run(async () => {
+    // The server decides what "next picture" means: skip an unresolved round, step forward in a review, or start the next round.
+    const skipping = b.dataset.control === "next" && state?.phase === "question";
+    if (skipping && !confirm(t("Runde ohne Auflösung überspringen?", "Skip this round without a reveal?"))) return;
     if (b.dataset.control === "restart" && !confirm(t("Aktuelle Runde neu starten? Alle Tipps und Punkte dieser Runde werden gelöscht.", "Restart this round? Its guesses and points will be deleted."))) return;
     if (b.dataset.control === "reset" && !confirm(t("Gesamtes Quiz zurücksetzen? Alle Antworten und Punkte werden gelöscht. Teilnehmer bleiben in der Lobby.", "Reset the entire quiz? All answers and points will be deleted. Participants remain in the lobby."))) return;
     const bare = state?.uncovered_images || 0;
@@ -590,7 +621,7 @@
     if (b.dataset.control === "stop" && !confirm(t("Quiz endgültig beenden?", "Finish the quiz permanently?"))) return;
     b.disabled = true;
     try {
-      draw(await request(`${base}/control/${b.dataset.control}`, { method: "POST", headers: { "X-CSRF-Token": csrf } }));
+      draw(await request(`${base}/control/${b.dataset.control === "next" ? "advance" : b.dataset.control}`, { method: "POST", headers: { "X-CSRF-Token": csrf } }));
     } finally { if (state) draw(state); }
   })));
   window.addEventListener("pagehide", () => source?.close());

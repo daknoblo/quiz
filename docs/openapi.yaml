@@ -535,7 +535,7 @@ paths:
         required: true
         schema:
           type: string
-          enum: [start, next, reveal, skip, stop, restart, reset, reveal-result]
+          enum: [start, next, advance, back, reveal, skip, stop, restart, reset, reveal-result]
     post:
       tags: [Spiel]
       operationId: controlQuiz
@@ -548,6 +548,14 @@ paths:
         restart löscht nur die Antworten/Wertung der aktuellen Bildrunde und
         gibt sie mit neuer Rundennummer-ID, Bild-Capability und Startzeit frei.
         reset löscht alle Antworten und Runden; Teilnehmer bleiben in der Lobby.
+        advance entspricht dem Button „Nächstes Bild“: eine offene Runde wird wie bei skip
+        übersprungen, in einem Rückblick geht es vorwärts, sonst wie next.
+        back zeigt die vorherige, bereits aufgelöste oder übersprungene Runde erneut
+        (Rückblick, `view_round` gesetzt) und ändert weder Punkte noch Rangfolge; es ist
+        nur nach reveal/skip möglich, nicht während einer laufenden Runde, und bis zum
+        ersten Bild wiederholbar. next/advance blättert im Rückblick vorwärts und beendet
+        ihn an der aktuellen Runde. Im Rückblick sind Tipps, reveal, skip und restart
+        gesperrt (409); stop und reset beenden den Rückblick.
         reveal-result deckt im Finale den niedrigsten noch verdeckten Rang auf;
         alle Teilnehmer mit identischem Rang werden gemeinsam freigegeben.
         Ungültige Übergänge liefern 409.
@@ -571,6 +579,35 @@ paths:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/Standing" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/report:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+      - in: query
+        name: download
+        required: false
+        description: Wenn gesetzt, wird der Bericht als Datei (Content-Disposition attachment) ohne Skript ausgeliefert.
+        schema: { type: string }
+    get:
+      tags: [Spiel]
+      operationId: getReport
+      summary: Abschlussbericht als druckoptimiertes HTML lesen
+      description: |
+        Nur nach Quizende (sonst 409) und nur mit Admin-Session oder API-Token.
+        Enthält Deckblatt, je Bild eine Seite mit dem Originalbild (ohne Sticker, als
+        eingebettetes JPEG), richtigem Namen, Begleittext und den Tipps aller Teilnehmer
+        (richtig vor falsch, dann nach Zeit; Kein Tipp ebenfalls), zuletzt Podest und
+        vollständige Rangliste. Jede Seite trägt den Hinweis „Vertraulich – enthält
+        Originalfotos“. Die Antwort ist `Cache-Control: no-store`, `X-Robots-Tag: noindex`
+        und hat eine eigene CSP (nur eingebettete Bilder und Styles, Skript nur von
+        derselben Herkunft). Die Sprache folgt dem Cookie `quiz_language`.
+      responses:
+        "200":
+          description: Eigenständige HTML-Seite
+          content:
+            text/html:
+              schema: { type: string }
         "401": { $ref: "#/components/responses/Error" }
         default: { $ref: "#/components/responses/Error" }
   /quizzes/{quiz}/results/{participant}:
@@ -719,6 +756,9 @@ components:
         open: { type: boolean, description: Beitritt geöffnet; geschlossene Quiz nehmen niemanden mehr auf. }
         phase: { type: string, enum: [lobby, question, revealed, skipped, finished] }
         current_round: { $ref: "#/components/schemas/ID" }
+        view_round:
+          allOf: [{ $ref: "#/components/schemas/ID" }]
+          description: Gesetzt, solange der Moderator eine frühere, bereits abgeschlossene Runde als Rückblick zeigt; alle Bildschirme folgen dieser Runde.
         pin: { type: string, pattern: "^[0-9]{4}$", description: Nur administrativ sichtbar. }
         bonus_seconds: { type: integer, minimum: 1, maximum: 600 }
         content_order:

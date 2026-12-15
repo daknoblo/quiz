@@ -1,0 +1,59 @@
+@page { size: A4; margin: 12mm 12mm 14mm; }
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; background: #e5e7eb; color: #111827; font: 10pt/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+.toolbar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; background: #111827; color: #fff; }
+.toolbar p { margin: 0; flex: 1 1 320px; font-size: 10pt; }
+.toolbar button, .toolbar .button { padding: 8px 14px; border: 1px solid #fff; border-radius: 6px; background: #fff; color: #111827; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.sheet { width: 210mm; min-height: 297mm; margin: 12px auto; padding: 14mm 12mm; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .2); }
+h1, h2, p { margin: 0; }
+.eyebrow { color: #4b5563; font-size: 9pt; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
+.muted { color: #6b7280; }
+.confidential { margin-top: 6px; color: #b91c1c; font-size: 8.5pt; font-weight: 650; text-align: center; letter-spacing: .02em; }
+.cover { display: flex; flex-direction: column; justify-content: center; gap: 12mm; text-align: center; }
+.cover h1 { font-size: 30pt; line-height: 1.15; overflow-wrap: anywhere; }
+.facts { display: flex; justify-content: center; gap: 14mm; margin: 0; }
+.facts div { min-width: 34mm; padding: 4mm 6mm; border: 1px solid #d1d5db; border-radius: 3mm; }
+.facts dt { color: #4b5563; font-size: 9pt; text-transform: uppercase; letter-spacing: .05em; }
+.facts dd { margin: 1mm 0 0; font-size: 18pt; font-weight: 700; }
+.round header, .finale header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1mm 4mm; margin-bottom: 3mm; }
+.round h2, .finale h2 { font-size: 17pt; overflow-wrap: anywhere; }
+.round header .eyebrow, .finale header .eyebrow { flex-basis: 100%; }
+.badge { padding: 1mm 3mm; border: 1px solid #b45309; border-radius: 99px; background: #fef3c7; color: #92400e; font-size: 9pt; font-weight: 650; }
+figure { display: grid; place-items: center; margin: 0 0 3mm; }
+figure img { display: block; max-width: 100%; max-height: 80mm; width: auto; height: auto; object-fit: contain; border-radius: 2mm; }
+blockquote { margin: 0 0 2mm; padding: 1.5mm 4mm; border-left: 1.2mm solid #6b7280; background: #f3f4f6; font-style: italic; white-space: pre-wrap; overflow-wrap: anywhere; }
+.count { margin-bottom: 1.5mm; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 8pt; }
+th, td { padding: .5mm 2mm; border-bottom: .2mm solid #d1d5db; text-align: left; }
+th { background: #f3f4f6; font-size: 8pt; text-transform: uppercase; letter-spacing: .03em; }
+.num { text-align: right; white-space: nowrap; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; page-break-inside: avoid; }
+tr.correct td:nth-child(3) { color: #166534; font-weight: 650; }
+tr.wrong td:nth-child(3) { color: #b91c1c; font-weight: 650; }
+tr.none td, tr.skipped td { color: #6b7280; }
+.ranking { font-size: 8.5pt; }
+.ranking td, .ranking th { padding: .9mm 2mm; }
+.ranking td:nth-child(2) { white-space: nowrap; }
+.rank img { display: inline-block; margin-right: 1.5mm; vertical-align: middle; }
+.podium { display: flex; align-items: flex-end; justify-content: center; gap: 4mm; margin: 4mm 0 8mm; }
+.step { flex: 1 1 0; min-width: 0; max-width: 60mm; text-align: center; break-inside: avoid; }
+.people { display: flex; flex-direction: column; justify-content: center; gap: 2mm; min-height: 22mm; padding: 3mm; border: 1px solid #d1d5db; border-radius: 3mm 3mm 0 0; overflow-wrap: anywhere; }
+.person strong { display: block; font-size: 11pt; }
+.person span { color: #4b5563; font-size: 8.5pt; }
+.platform { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1mm; border: 1px solid #1d4ed8; border-radius: 0 0 2mm 2mm; background: #dbeafe; color: #1d4ed8; font-size: 16pt; font-weight: 750; }
+.rank-1 .platform { height: 38mm; }
+.rank-2 .platform { height: 30mm; }
+.rank-3 .platform { height: 22mm; }
+.note { margin-top: 3mm; font-size: 8.5pt; }
+@media print {
+  body { background: #fff; }
+  .no-print { display: none !important; }
+  .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; break-after: page; page-break-after: always; }
+  .sheet:last-of-type { break-after: auto; page-break-after: auto; }
+  .cover { min-height: 265mm; }
+}
+@media screen and (max-width: 800px) {
+  .sheet { width: auto; min-height: 0; margin: 8px; padding: 16px; }
+}
