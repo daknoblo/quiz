@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-labelledby="title">
+  <title id="title">Platz 2</title>
+  <g stroke="#201c14" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M13 3h9l5 15h-9z" fill="#e22f4e"/>
+    <path d="M35 3h-9l-5 15h9z" fill="#3f9be7"/>
+    <circle cx="24" cy="29" r="15" fill="#cfd6de"/>
+  </g>
+  <path d="M19 26a5.2 5.2 0 0 1 10 1.6c0 3.4-6 5.4-10 8.8h10.5" fill="none" stroke="#201c14" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

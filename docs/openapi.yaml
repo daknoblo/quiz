@@ -1,0 +1,970 @@
+openapi: 3.0.3
+info:
+  title: quiz Admin API
+  version: 1.0.0
+  license:
+    name: Proprietary - all rights reserved
+    url: https://github.com/daknoblo/quiz/blob/develop/LICENSE
+  description: |
+    Vollständige administrative API. Das Bearer-Token niemals an Teilnehmer
+    weitergeben. Inhalte sind nach Quizstart unveränderlich; Steuerung, Titel,
+    Öffnungsstatus und Teilnehmerentfernung bleiben möglich.
+
+    Jedes Quiz hat neben der langen internen `id` eine kurze, zufällige
+    `short_id` (Format `ABC-DEF`, Alphabet ohne 0/O/1/I/L/U, beim Eintippen
+    unabhängig von Groß-/Kleinschreibung und Bindestrich). Teilnehmer treten
+    ausschließlich mit `short_id` und PIN bei; es gibt keine öffentliche
+    Quiz-Liste. Der Direktlink lautet `<Origin>/q/<short_id>` und enthält nie die PIN.
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Quiz
+    description: Quiz-Metadaten und vollständiges Löschen
+  - name: Personen
+    description: Antwortpersonen je Quiz
+  - name: Bilder
+    description: Geschützte Bilder und ihre Metadaten
+  - name: Sticker
+    description: Serverseitig in das Spielbild gerenderte Smileys
+  - name: Spiel
+    description: Zustandsübergänge, Teilnehmer und Wertung
+paths:
+  /stats:
+    get:
+      tags: [Quiz]
+      operationId: getStats
+      summary: Übersicht über alle Quizze und den belegten Speicher
+      description: Zählt Quizze (nicht gestartet, laufend, beendet), Personen, Bilder, Teilnehmer, gespielte Runden und abgegebene Tipps und summiert die Bilddateien sowie die Datenbank samt Write-Ahead-Log in Bytes.
+      responses:
+        "200":
+          description: Gesamtstatistik
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [quizzes, not_started, running, finished, persons, images, participants, rounds, answers, image_files, image_bytes, database_bytes, total_bytes]
+                properties:
+                  quizzes: { type: integer }
+                  not_started: { type: integer }
+                  running: { type: integer }
+                  finished: { type: integer }
+                  persons: { type: integer }
+                  images: { type: integer }
+                  participants: { type: integer }
+                  rounds: { type: integer }
+                  answers: { type: integer }
+                  image_files: { type: integer, description: Anzahl der Bilddateien (Original, gerendert, Vorschau) }
+                  image_bytes: { type: integer, format: int64 }
+                  database_bytes: { type: integer, format: int64 }
+                  total_bytes: { type: integer, format: int64 }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes:
+    get:
+      tags: [Quiz]
+      operationId: listQuizzes
+      summary: Alle Quiz auflisten
+      responses:
+        "200":
+          description: Quiz-Metadaten (auch geschlossene Quiz)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/QuizMeta" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [Quiz]
+      operationId: createQuiz
+      summary: Geschlossenes Quiz in der Lobby anlegen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 120 }
+                pin: { type: string, pattern: "^[0-9]{4}$", description: Optional; ohne Angabe zufällig erzeugt. }
+                bonus_seconds: { type: integer, minimum: 1, maximum: 600, default: 60 }
+      responses:
+        "201": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    get:
+      tags: [Quiz]
+      operationId: getQuiz
+      summary: Quiz einschließlich administrativer Zuordnungen lesen
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      tags: [Quiz]
+      operationId: updateQuiz
+      summary: Quiz umbenennen oder öffnen/schließen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                title: { type: string, minLength: 1, maxLength: 120 }
+                open: { type: boolean }
+                pin: { type: string, pattern: "^[0-9]{4}$" }
+                bonus_seconds: { type: integer, minimum: 1, maximum: 600, description: Nur in der Lobby änderbar. }
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Quiz]
+      operationId: deleteQuiz
+      summary: Quiz und alle zugehörigen Datensätze und Dateien löschen
+      parameters:
+        - in: query
+          name: confirm
+          required: true
+          description: Muss exakt der Quiz-ID entsprechen.
+          schema: { $ref: "#/components/schemas/ID" }
+      responses:
+        "200":
+          description: Vollständig gelöscht
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted: { type: boolean, enum: [true] }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/persons:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    get:
+      tags: [Personen]
+      operationId: listPersons
+      summary: Personen des Quiz lesen
+      description: Jede Person nennt ihre Bildanzahl; `has_image=false` bedeutet reine Antwortoption.
+      responses:
+        "200":
+          description: Personenliste
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/PersonView" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [Personen]
+      operationId: createPerson
+      summary: Eine reine Antwortoption (Person ohne Bild) anlegen
+      description: |
+        Doppelte Namen (ohne Beachtung von Groß-/Kleinschreibung und Leerraum am Rand) ergeben 409.
+        Erlaubt in der Lobby und nach dem Auflösen oder Überspringen einer Runde (gilt ab der nächsten Runde);
+        während einer offenen Runde und nach Quizende 409.
+      requestBody: { $ref: "#/components/requestBodies/Name" }
+      responses:
+        "200":
+          description: Quiz mit den neu angelegten Personen (`created`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PersonsAdded" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/persons/bulk:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    post:
+      tags: [Personen]
+      operationId: importPersons
+      summary: Mehrere reine Antwortoptionen idempotent hinzufügen (insgesamt maximal 200)
+      description: |
+        Bereits vorhandene Namen (auch doppelt in der Anfrage; ohne Beachtung von Groß-/Kleinschreibung und
+        Leerraum am Rand) werden übersprungen und unter `skipped` genannt, neue unter `created`.
+        Es gelten dieselben Regeln für laufende Quiz wie bei `POST …/persons`; eine Anfrage, die nur
+        vorhandene Namen enthält, ist immer erlaubt.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [names]
+              properties:
+                names:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items: { type: string, minLength: 1, maxLength: 80 }
+      responses:
+        "200":
+          description: Quiz mit `created` und `skipped`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PersonsAdded" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/persons/{person}:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+      - { $ref: "#/components/parameters/Person" }
+    get:
+      tags: [Personen]
+      operationId: getPerson
+      summary: Person lesen
+      responses:
+        "200":
+          description: Person
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PersonView" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      tags: [Personen]
+      operationId: renamePerson
+      summary: Person umbenennen
+      requestBody: { $ref: "#/components/requestBodies/Name" }
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Personen]
+      operationId: deletePerson
+      summary: Person löschen (mit Bildern nur mit with_images=1)
+      description: |
+        Nur in der Lobby. Hat die Person Bilder, antwortet der Server mit 409, außer `with_images=1`
+        bestätigt, dass Person und alle ihre Bilder gelöscht werden. Wer nur das Bild loswerden will,
+        löscht das Bild; die Person bleibt dann als Antwortoption bestehen.
+      parameters:
+        - in: query
+          name: with_images
+          schema: { type: string, enum: ["1"] }
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/images:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    get:
+      tags: [Bilder]
+      operationId: listImages
+      summary: Bildmetadaten in Spielreihenfolge lesen
+      responses:
+        "200":
+          description: Bilder
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Image" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [Bilder]
+      operationId: uploadImage
+      summary: JPEG/PNG/WebP hochladen und bereinigen
+      description: |
+        Maximal 12 MiB und 30 Megapixel; wird auf höchstens 2000 Pixel verkleinert und ohne Metadaten neu kodiert.
+        Die Person wird entweder per `person_id` oder per `person_name` angegeben (genau eines). Ein vorhandener
+        Name (ohne Beachtung von Groß-/Kleinschreibung und Leerraum am Rand) verwendet die bestehende Person,
+        sonst wird sie neu angelegt. Das Bild wird ans Ende der Bildreihenfolge gehängt; eine Person kann mehrere
+        Bilder haben. Erlaubt in der Lobby und während eines laufenden Quiz (gilt ab der nächsten Runde);
+        eine dabei neu angelegte Person ist eine neue Antwortoption und daher erst nach dem Auflösen oder Überspringen
+        der offenen Runde möglich (sonst 409). Nach Quizende 409.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                person_id: { $ref: "#/components/schemas/ID" }
+                person_name: { type: string, minLength: 1, maxLength: 80, description: "Alternative zu person_id" }
+                text: { type: string, maxLength: 2000 }
+      responses:
+        "200":
+          description: Quiz mit `image_id`, `person_id` und `person_created`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImageAdded" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/images/order:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    put:
+      tags: [Bilder]
+      operationId: reorderImages
+      summary: Vollständige Bildreihenfolge setzen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  uniqueItems: true
+                  description: Jede Bild-ID dieses Quiz genau einmal.
+                  items: { $ref: "#/components/schemas/ID" }
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/images/{image}:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+      - { $ref: "#/components/parameters/Image" }
+    get:
+      tags: [Bilder]
+      operationId: getImage
+      summary: Bildmetadaten lesen
+      responses:
+        "200":
+          description: Metadaten und Sticker
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Image" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      tags: [Bilder]
+      operationId: updateImage
+      summary: Lösungsperson und Begleittext setzen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [person_id, text]
+              properties:
+                person_id: { $ref: "#/components/schemas/ID" }
+                text: { type: string, maxLength: 2000 }
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Bilder]
+      operationId: deleteImage
+      summary: Bild samt Original, Vorschau, Spielbild und Stickern löschen
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/images/{image}/original:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+      - { $ref: "#/components/parameters/Image" }
+    get:
+      tags: [Bilder]
+      operationId: getOriginalImage
+      summary: Bereinigtes Admin-Original ohne Sticker lesen
+      responses:
+        "200": { $ref: "#/components/responses/PNG" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/images/{image}/thumbnail:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+      - { $ref: "#/components/parameters/Image" }
+    get:
+      tags: [Bilder]
+      operationId: getThumbnail
+      summary: Admin-Vorschau (bereinigtes Bild mit eingerechneten Stickern) lesen
+      responses:
+        "200": { $ref: "#/components/responses/PNG" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/images/{image}/stickers:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+      - { $ref: "#/components/parameters/Image" }
+    get:
+      tags: [Sticker]
+      operationId: listStickers
+      summary: Sticker in Zeichenreihenfolge lesen
+      responses:
+        "200":
+          description: Sticker
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Sticker" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [Sticker]
+      operationId: createSticker
+      summary: Sticker hinzufügen und Spielbild neu rendern
+      requestBody: { $ref: "#/components/requestBodies/Sticker" }
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      tags: [Sticker]
+      operationId: replaceStickers
+      summary: Alle Sticker ersetzen und Spielbild neu rendern
+      description: Erzeugt neue Sticker-IDs. Ein leeres Array entfernt alle Sticker.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [stickers]
+              properties:
+                stickers:
+                  type: array
+                  maxItems: 32
+                  items: { $ref: "#/components/schemas/StickerInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/images/{image}/stickers/{sticker}:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+      - { $ref: "#/components/parameters/Image" }
+      - { $ref: "#/components/parameters/Sticker" }
+    get:
+      tags: [Sticker]
+      operationId: getSticker
+      summary: Sticker lesen
+      responses:
+        "200":
+          description: Sticker
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Sticker" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      tags: [Sticker]
+      operationId: updateSticker
+      summary: Sticker ändern und Spielbild neu rendern
+      requestBody: { $ref: "#/components/requestBodies/Sticker" }
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Sticker]
+      operationId: deleteSticker
+      summary: Sticker löschen und Spielbild neu rendern
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/share:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    get:
+      tags: [Quiz]
+      operationId: getShareInfo
+      summary: Direktlink, Quiz-ID, PIN und fertigen Teilen-Text lesen
+      responses:
+        "200":
+          description: |
+            Inhalt des Teilen-Dialogs. `text` ist der fertige Plain-Text für Chats
+            (Zeilen `Quiz:`, `Link:`, `Quiz-ID:`, `PIN:`), `html` dieselbe Nachricht
+            mit anklickbarem Link.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [title, short_id, url, pin, text, html]
+                properties:
+                  title: { type: string }
+                  short_id: { $ref: "#/components/schemas/ShortID" }
+                  url: { type: string, format: uri, description: "Direktlink <Origin>/q/<short_id>, ohne PIN." }
+                  pin: { type: string, pattern: "^[0-9]{4}$" }
+                  text: { type: string }
+                  html: { type: string }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/qr:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    get:
+      tags: [Quiz]
+      operationId: getQuizQR
+      summary: Lokalen QR-Code des Direktlinks als PNG lesen
+      responses:
+        "200": { $ref: "#/components/responses/PNG" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/content/order:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    put:
+      tags: [Bilder]
+      operationId: reorderContent
+      summary: Bildreihenfolge setzen (wie PUT images/order)
+      description: Vollständige Liste aller Bild-IDs. IDs von Personen ohne Bild werden ignoriert (Kompatibilität zur früheren gemeinsamen Reihenfolge).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  uniqueItems: true
+                  items: { $ref: "#/components/schemas/ID" }
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/content/shuffle:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    post:
+      tags: [Bilder]
+      operationId: shuffleContent
+      summary: Mindestens zwei Bilder zufällig in eine andere Reihenfolge bringen
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/control/{action}:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+      - in: path
+        name: action
+        required: true
+        schema:
+          type: string
+          enum: [start, next, advance, back, reveal, skip, stop, restart, reset, reveal-result]
+    post:
+      tags: [Spiel]
+      operationId: controlQuiz
+      summary: Server-Zustandsautomat steuern
+      description: |
+        start nur in der Lobby (mindestens zwei Personen und ein Bild).
+        reveal/skip nur während einer aktiven Runde. next nur nach reveal/skip;
+        nach der letzten Runde endet das Quiz. stop beendet endgültig; eine noch
+        aktive Runde wird ohne Wertung und ohne Lösungsfreigabe übersprungen.
+        restart löscht nur die Antworten/Wertung der aktuellen Bildrunde und
+        gibt sie mit neuer Rundennummer-ID, Bild-Capability und Startzeit frei.
+        reset löscht alle Antworten und Runden; Teilnehmer bleiben in der Lobby.
+        advance entspricht dem Button „Nächstes Bild“: eine offene Runde wird wie bei skip
+        übersprungen, in einem Rückblick geht es vorwärts, sonst wie next.
+        back zeigt die vorherige, bereits aufgelöste oder übersprungene Runde erneut
+        (Rückblick, `view_round` gesetzt) und ändert weder Punkte noch Rangfolge; es ist
+        nur nach reveal/skip möglich, nicht während einer laufenden Runde, und bis zum
+        ersten Bild wiederholbar. next/advance blättert im Rückblick vorwärts und beendet
+        ihn an der aktuellen Runde. Im Rückblick sind Tipps, reveal, skip und restart
+        gesperrt (409); stop und reset beenden den Rückblick.
+        reveal-result deckt im Finale den niedrigsten noch verdeckten Rang auf;
+        alle Teilnehmer mit identischem Rang werden gemeinsam freigegeben.
+        Ungültige Übergänge liefern 409.
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/results:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    get:
+      tags: [Spiel]
+      operationId: getResults
+      summary: Rangliste der aufgelösten Runden lesen
+      description: Treffer absteigend, Punkte absteigend, Gesamtzeit richtiger Antworten aufsteigend.
+      responses:
+        "200":
+          description: Alle Teilnehmer mit Rang und Wertung
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Standing" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/report:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+      - in: query
+        name: download
+        required: false
+        description: Wenn gesetzt, wird der Bericht als Datei (Content-Disposition attachment) ohne Skript ausgeliefert.
+        schema: { type: string }
+    get:
+      tags: [Spiel]
+      operationId: getReport
+      summary: Abschlussbericht als HTML lesen
+      description: |
+        Nur nach Quizende (sonst 409) und nur mit Admin-Session oder API-Token.
+        Enthält Deckblatt, je Bild eine Seite mit dem Originalbild (ohne Sticker, als
+        eingebettetes JPEG), richtigem Namen, Begleittext und den Tipps aller Teilnehmer
+        (richtig vor falsch, dann nach Zeit; Kein Tipp ebenfalls), zuletzt Podest und
+        vollständige Rangliste. Jede Seite trägt den Hinweis „Vertraulich – enthält
+        Originalfotos“. Die Antwort ist `Cache-Control: no-store`, `X-Robots-Tag: noindex`
+        und hat eine eigene CSP (nur eingebettete Bilder und Styles, Skript nur von
+        derselben Herkunft, kein Skript). Die Seite verweist auf `report.pdf`, die druckfertige
+        Fassung ohne Browser-Kopf- und Fußzeilen. Die Sprache folgt dem Cookie `quiz_language`.
+      responses:
+        "200":
+          description: Eigenständige HTML-Seite
+          content:
+            text/html:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/report.pdf:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    get:
+      tags: [Spiel]
+      operationId: getReportPdf
+      summary: Abschlussbericht als A4-PDF herunterladen
+      description: |
+        Nur nach Quizende (sonst 409) und nur mit Admin-Session oder API-Token.
+        Der Server erzeugt das PDF selbst: Deckblatt, je Bild eine Seite mit dem Originalbild
+        (ohne Sticker, als JPEG auf höchstens 1600 px bzw. 400 dpi der gedruckten Größe
+        verkleinert), richtigem Namen, Begleittext und den Tipps aller Teilnehmer (richtig vor
+        falsch, dann nach Zeit; Kein Tipp ebenfalls), zuletzt Podest und vollständige Rangliste.
+        Lange Tipp-Tabellen laufen auf Folgeseiten weiter und wiederholen den Kopf. Jede Seite trägt
+        „Vertraulich – enthält Originalfotos“ und mittig „Seite x von y“; das PDF enthält keine
+        URL und keinen Browser-Titel. Größe: etwa 4–5 MB für 18 Fotos,
+        angestrebt unter 10 MB. Die Antwort ist ein Anhang (`quiz-<id>-bericht.pdf`), `Cache-Control: no-store`
+        und `X-Robots-Tag: noindex`. Die Sprache folgt dem Cookie `quiz_language`.
+      responses:
+        "200":
+          description: PDF-Datei
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/results/{participant}:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+      - in: path
+        name: participant
+        required: true
+        schema: { $ref: "#/components/schemas/ID" }
+    get:
+      tags: [Spiel]
+      operationId: getParticipantRoundResults
+      summary: Administrative Punkte- und Zeitdetails je Bild lesen
+      description: Lösungen werden nur für aufgelöste Runden mitgeliefert; übersprungene Runden verraten keine Lösung.
+      responses:
+        "200":
+          description: Bildweise Antworten, Tippzeiten und Punkteverteilung
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/RoundResult" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/participants:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+    get:
+      tags: [Spiel]
+      operationId: listParticipants
+      summary: Teilnehmer lesen (niemals Tokens)
+      responses:
+        "200":
+          description: Teilnehmerliste
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Participant" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /quizzes/{quiz}/participants/{participant}:
+    parameters:
+      - { $ref: "#/components/parameters/Quiz" }
+      - in: path
+        name: participant
+        required: true
+        schema: { $ref: "#/components/schemas/ID" }
+    delete:
+      tags: [Spiel]
+      operationId: removeParticipant
+      summary: Teilnahme samt Antworten/Punkten entfernen und Namen freigeben
+      responses:
+        "200": { $ref: "#/components/responses/Quiz" }
+        "401": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: QUIZ_API_TOKEN (mindestens 32 Bytes)
+  parameters:
+    Quiz:
+      in: path
+      name: quiz
+      required: true
+      schema: { $ref: "#/components/schemas/ID" }
+    Person:
+      in: path
+      name: person
+      required: true
+      schema: { $ref: "#/components/schemas/ID" }
+    Image:
+      in: path
+      name: image
+      required: true
+      schema: { $ref: "#/components/schemas/ID" }
+    Sticker:
+      in: path
+      name: sticker
+      required: true
+      schema: { $ref: "#/components/schemas/ID" }
+  requestBodies:
+    Name:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [name]
+            properties:
+              name:
+                type: string
+                minLength: 1
+                maxLength: 80
+                description: Buchstaben/Ziffern, Leerzeichen oder .'-_(); eindeutig ohne Beachtung der Großschreibung.
+    Sticker:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/StickerInput" }
+  responses:
+    Error:
+      description: |
+        JSON-Fehler. 400 ungültige Daten; 401 fehlendes/ungültiges Token;
+        403 unzulässig; 404 Ressource fehlt; 409 Konflikt, doppelte Namen,
+        gesperrte Inhalte oder ungültiger Zustandsübergang; 413 Upload zu groß;
+        429 Rate-Limit; 500 interner Fehler (Details nur im Server-Log).
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: { type: string }
+    Quiz:
+      description: Aktueller administrativer Quiz-Zustand (enthält Lösungen)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Quiz" }
+    PNG:
+      description: Bereinigtes PNG, private/no-store, nur administrativ
+      content:
+        image/png:
+          schema: { type: string, format: binary }
+  schemas:
+    ID:
+      type: string
+      pattern: "^[0-9a-f]{48}$"
+      minLength: 48
+      maxLength: 48
+      description: Zufällige opake 192-Bit-ID, niemals Original-Dateiname.
+    ShortID:
+      type: string
+      pattern: "^[2-9A-HJKMNP-TV-Z]{3}-[2-9A-HJKMNP-TV-Z]{3}$"
+      description: Kurze zufällige Quiz-ID zum Eintippen; eindeutig, ändert sich nie.
+    QuizMeta:
+      type: object
+      required: [id, short_id, title, open, phase, pin, bonus_seconds, content_order]
+      properties:
+        id: { $ref: "#/components/schemas/ID" }
+        short_id: { $ref: "#/components/schemas/ShortID" }
+        title: { type: string }
+        open: { type: boolean, description: Beitritt geöffnet; geschlossene Quiz nehmen niemanden mehr auf. }
+        phase: { type: string, enum: [lobby, question, revealed, skipped, finished] }
+        current_round: { $ref: "#/components/schemas/ID" }
+        view_round:
+          allOf: [{ $ref: "#/components/schemas/ID" }]
+          description: Gesetzt, solange der Moderator eine frühere, bereits abgeschlossene Runde als Rückblick zeigt; alle Bildschirme folgen dieser Runde.
+        pin: { type: string, pattern: "^[0-9]{4}$", description: Nur administrativ sichtbar. }
+        bonus_seconds: { type: integer, minimum: 1, maximum: 600 }
+        content_order:
+          type: array
+          description: Ausschließlich Bild-IDs in Anzeige-/Spielreihenfolge. Personen ohne Bild sind nur Antwortoptionen und nicht enthalten.
+          items: { $ref: "#/components/schemas/ID" }
+        revealed_results:
+          type: array
+          description: Im Finale bereits freigegebene Teilnehmer-IDs.
+          items: { $ref: "#/components/schemas/ID" }
+    Quiz:
+      allOf:
+        - { $ref: "#/components/schemas/QuizMeta" }
+        - type: object
+          required: [persons, images, participants, rounds]
+          properties:
+            persons:
+              type: array
+              items: { $ref: "#/components/schemas/Person" }
+            images:
+              type: array
+              items: { $ref: "#/components/schemas/Image" }
+            participants:
+              type: array
+              items: { $ref: "#/components/schemas/Participant" }
+            rounds:
+              type: array
+              items: { $ref: "#/components/schemas/Round" }
+    PersonView:
+      allOf:
+        - { $ref: "#/components/schemas/Person" }
+        - type: object
+          required: [image_count, has_image]
+          properties:
+            image_count: { type: integer, minimum: 0 }
+            has_image: { type: boolean, description: "false: reine Antwortoption" }
+    PersonsAdded:
+      allOf:
+        - { $ref: "#/components/schemas/Quiz" }
+        - type: object
+          required: [created, skipped]
+          properties:
+            created:
+              type: array
+              items: { $ref: "#/components/schemas/Person" }
+            skipped:
+              type: array
+              description: Bereits vorhandene Namen, die übersprungen wurden.
+              items: { type: string }
+    ImageAdded:
+      allOf:
+        - { $ref: "#/components/schemas/Quiz" }
+        - type: object
+          required: [image_id, person_id, person_created]
+          properties:
+            image_id: { $ref: "#/components/schemas/ID" }
+            person_id: { $ref: "#/components/schemas/ID" }
+            person_created: { type: boolean }
+    Person:
+      type: object
+      required: [id, name, choice]
+      properties:
+        id: { $ref: "#/components/schemas/ID" }
+        name: { type: string }
+        choice:
+          type: string
+          description: Von der internen Person-ID unabhängiger öffentlicher Auswahl-Key.
+    Image:
+      type: object
+      required: [id, person_id, text, order, stickers, sticker_count, name_warning]
+      properties:
+        id: { $ref: "#/components/schemas/ID" }
+        person_id: { $ref: "#/components/schemas/ID" }
+        text: { type: string }
+        order: { type: integer, minimum: 0 }
+        name_warning: { type: boolean, description: Begleittext enthält einen Namensteil der Lösung. }
+        stickers:
+          type: array
+          items: { $ref: "#/components/schemas/Sticker" }
+        sticker_count:
+          type: integer
+          minimum: 0
+          description: Anzahl der Sticker (`stickers.length`); 0 bedeutet, das Spielbild zeigt das Original ohne Abdeckung.
+    StickerInput:
+      type: object
+      additionalProperties: false
+      required: [kind, x, y, size]
+      properties:
+        id: { type: string, description: Optional; bei vollständigem Ersetzen ignoriert. }
+        kind: { type: string, enum: [smile, cool, neutral, laugh, wink, hearts, surprise, sad, angry, sleep, tongue, party, mask, robot, anonymous, question, circle, square, bar, mosaic] }
+        x: { type: number, minimum: 0, maximum: 1, description: Relativer Mittelpunkt horizontal. }
+        y: { type: number, minimum: 0, maximum: 1, description: Relativer Mittelpunkt vertikal. }
+        size: { type: number, minimum: 0.03, maximum: 1, description: Durchmesser relativ zur kürzeren Bildkante. }
+    Sticker:
+      allOf:
+        - { $ref: "#/components/schemas/StickerInput" }
+        - type: object
+          required: [id]
+    Participant:
+      type: object
+      required: [id, name]
+      properties:
+        id: { $ref: "#/components/schemas/ID" }
+        name: { type: string }
+        blocked_round: { type: string, description: Während dieser Runde bleibt diese neu beigetretene Teilnahme in der Lobby. }
+    Round:
+      type: object
+      required: [id, image_id, status, started_at, answers]
+      properties:
+        id: { $ref: "#/components/schemas/ID" }
+        image_id: { $ref: "#/components/schemas/ID" }
+        status: { type: string, enum: [question, revealed, skipped] }
+        started_at: { type: integer, format: int64, description: Unixzeit in Millisekunden. }
+        bonus_seconds: { type: integer, minimum: 1, maximum: 600 }
+        answers:
+          type: array
+          items:
+            type: object
+            required: [participant_id, person_id, elapsed_ms]
+            properties:
+              participant_id: { $ref: "#/components/schemas/ID" }
+              person_id: { $ref: "#/components/schemas/ID" }
+              elapsed_ms: { type: integer, format: int64, minimum: 0 }
+    RoundResult:
+      type: object
+      required: [round, status, answered, correct, elapsed_ms, base_points, bonus_points, points]
+      properties:
+        round: { type: integer, minimum: 1 }
+        status: { type: string, enum: [question, revealed, skipped] }
+        answered: { type: boolean }
+        answer_name: { type: string }
+        solution_name: { type: string, description: "Nur nach Auflösung, nie für übersprungene Runden." }
+        correct: { type: boolean, nullable: true }
+        elapsed_ms: { type: integer, format: int64, minimum: 0, nullable: true, description: "Zeit des letzten Tipps, auch bei falschen Antworten." }
+        base_points: { type: integer, minimum: 0 }
+        bonus_points: { type: integer, minimum: 0 }
+        points: { type: integer, minimum: 0 }
+    Standing:
+      type: object
+      required: [rank, participant_id, name, points, hits, time_ms, total_time_ms, attempts, base_points, bonus_points]
+      properties:
+        rank: { type: integer, minimum: 1 }
+        participant_id: { $ref: "#/components/schemas/ID" }
+        name: { type: string }
+        points: { type: integer, minimum: 0 }
+        hits: { type: integer, minimum: 0 }
+        time_ms: { type: integer, format: int64, minimum: 0 }
+        total_time_ms: { type: integer, format: int64, minimum: 0, description: Summe der Tippzeiten einschließlich falscher und übersprungener Tipps; kein Rang-Tiebreaker. }
+        attempts: { type: integer, minimum: 0 }
+        base_points: { type: integer, minimum: 0 }
+        bonus_points: { type: integer, minimum: 0 }

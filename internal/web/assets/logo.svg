@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">quiz - q/</title>
+  <rect width="64" height="64" rx="14" fill="var(--cp-accent, #b11f4b)"/>
+  <g fill="none" stroke="var(--cp-accent-fg, #ffffff)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="23" cy="29" r="10"/>
+    <path d="M33 19v27m18-29L40 47"/>
+  </g>
+</svg>

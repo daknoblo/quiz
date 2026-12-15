@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{{.Title}} · {{.T "Abschlussbericht" "Final report"}}</title>
+<style>{{.CSS}}</style>
+</head>
+<body>
+{{if .Interactive}}
+<div class="toolbar no-print">
+  <p><strong>{{.T "Vertraulich – enthält Originalfotos" "Confidential – contains original photos"}}</strong> · {{.T "Für Druck und Ablage das PDF herunterladen: ohne Browser-Kopf- und Fußzeilen, mit Seitenzahlen." "For printing and filing, download the PDF: no browser headers or footers, with page numbers."}}</p>
+  <a class="button" href="report.pdf">{{.T "PDF herunterladen" "Download PDF"}}</a>
+  <a class="button" href="?download=1">{{.T "Als HTML herunterladen" "Download as HTML"}}</a>
+</div>
+{{end}}
+<section class="sheet cover">
+  <p class="eyebrow">{{.T "Abschlussbericht" "Final report"}}</p>
+  <h1>{{.Title}}</h1>
+  <dl class="facts">
+    <div><dt>{{.T "Datum" "Date"}}</dt><dd>{{.Date}}</dd></div>
+    <div><dt>{{.T "Teilnehmer" "Participants"}}</dt><dd>{{.Participants}}</dd></div>
+    <div><dt>{{.T "Bilder" "Pictures"}}</dt><dd>{{if eq .Played .Images}}{{.Images}}{{else}}{{.Played}} {{.T "von" "of"}} {{.Images}} {{.T "gespielt" "played"}}{{end}}</dd></div>
+  </dl>
+  <p class="muted">{{.T "Erstellt am" "Created on"}} {{.Generated}}</p>
+  <p class="confidential">{{.T "Vertraulich – enthält Originalfotos" "Confidential – contains original photos"}}</p>
+</section>
+{{range .Rounds}}
+<section class="sheet round">
+  <header>
+    <p class="eyebrow">{{$.T "Bild" "Picture"}} {{.No}} / {{$.Played}}</p>
+    <h2>{{.Name}}</h2>
+    {{if .Skipped}}<p class="badge">{{$.T "Runde übersprungen – nicht gewertet" "Round skipped – not scored"}}</p>{{end}}
+  </header>
+  <figure>
+    {{if .Picture.JPEG}}<img src="{{.Picture.URI}}" alt="{{$.T "Originalbild von" "Original picture of"}} {{.Name}}">{{else}}<p class="muted">{{$.T "Bild nicht verfügbar" "Picture unavailable"}}</p>{{end}}
+  </figure>
+  {{if .Text}}<blockquote>{{.Text}}</blockquote>{{end}}
+  {{if not .Skipped}}<p class="count"><strong>{{.Correct}} {{$.T "von" "of"}} {{.Total}}</strong> {{$.T "richtig" "correct"}}</p>{{end}}
+  <table>
+    <thead><tr><th>{{$.T "Teilnehmer" "Participant"}}</th><th>{{$.T "Tipp" "Guess"}}</th><th>{{$.T "Ergebnis" "Result"}}</th><th class="num">{{$.T "Antwortzeit" "Answer time"}}</th><th class="num">{{$.T "Punkte" "Points"}}</th></tr></thead>
+    <tbody>
+    {{range .Rows}}<tr class="{{.Class}}"><td>{{.Name}}</td><td>{{.Guess}}</td><td>{{.Result}}</td><td class="num">{{.Time}}</td><td class="num">{{.Points}}</td></tr>
+    {{else}}<tr><td colspan="5">{{$.T "Keine Teilnehmer" "No participants"}}</td></tr>
+    {{end}}</tbody>
+  </table>
+  <p class="confidential">{{$.T "Vertraulich – enthält Originalfotos" "Confidential – contains original photos"}}</p>
+</section>
+{{end}}
+<section class="sheet finale">
+  <header>
+    <p class="eyebrow">{{.T "Siegerehrung" "Awards"}}</p>
+    <h2>{{.T "Siegerpodest und Rangliste" "Podium and ranking"}}</h2>
+  </header>
+  {{if .Podium}}
+  <div class="podium">
+    {{range .Podium}}
+    <div class="step rank-{{.Rank}}">
+      <div class="people">
+        {{range .People}}<div class="person"><strong>{{.Name}}</strong><span>{{.Detail}}</span></div>
+        {{else}}<div class="person"><strong>—</strong><span>{{$.T "Rang entfällt bei Gleichstand" "Place omitted due to a tie"}}</span></div>
+        {{end}}
+      </div>
+      <div class="platform">{{if .Medal}}<img src="{{.Medal}}" width="40" height="40" alt="{{$.T "Platz" "Place"}} {{.Rank}}">{{end}}<span>#{{.Rank}}</span></div>
+    </div>
+    {{end}}
+  </div>
+  {{end}}
+  <table class="ranking">
+    <thead><tr><th class="num">#</th><th>{{.T "Teilnehmer" "Participant"}}</th><th class="num">{{.T "Treffer" "Hits"}}</th><th class="num">{{.T "Trefferzeit" "Correct-guess time"}}</th><th class="num">{{.T "Zeit aller Tipps" "All-guess time"}}</th><th class="num">{{.T "Basispunkte" "Base points"}}</th><th class="num">{{.T "Zeitbonus" "Speed bonus"}}</th><th class="num">{{.T "Gesamtpunkte" "Total points"}}</th></tr></thead>
+    <tbody>
+    {{range .Standings}}<tr><td class="num rank">{{if .Medal}}<img src="{{.Medal}}" width="16" height="16" alt="">{{end}}{{.Rank}}</td><td>{{.Name}}</td><td class="num">{{.Hits}}</td><td class="num">{{.HitTime}}</td><td class="num">{{.AllTime}}</td><td class="num">{{.Base}}</td><td class="num">{{.Bonus}}</td><td class="num"><strong>{{.Points}}</strong></td></tr>
+    {{else}}<tr><td colspan="8">{{.T "Keine Teilnehmer" "No participants"}}</td></tr>
+    {{end}}</tbody>
+  </table>
+  <p class="muted note">{{.T "Für die Rangfolge zählt bei gleicher Treffer- und Punktzahl nur die Zeit richtiger Tipps." "When hits and points are equal, only correct-guess time affects ranking."}}</p>
+  <p class="confidential">{{.T "Vertraulich – enthält Originalfotos" "Confidential – contains original photos"}}</p>
+</section>
+</body>
+</html>
